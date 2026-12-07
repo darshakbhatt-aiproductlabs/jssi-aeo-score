@@ -2,8 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { productById, scopeOf } from "@/data/bus";
 import { confirmDesk } from "@/lib/desk.functions";
-import { briefFor, sourceKind } from "@/lib/score";
+import { sourceKind } from "@/lib/score";
 import { GuideButton } from "@/components/guide";
+import { ReportView } from "@/components/report-view";
 import { useApp, type Analysis } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -154,7 +155,6 @@ function Progress({ run }: { run: Analysis }) {
 }
 
 function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: Tab) => void }) {
-  const brief = briefFor(run.bu, run.rows);
   const sources = run.rows.flatMap((r) => r.sources.map((url) => ({ url, prompt: r.text })));
   const tabs: { id: Tab; label: string }[] = [
     { id: "matrix", label: "Matrix" },
@@ -223,6 +223,10 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
 
       {tab === "sources" && (
         <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-card">
+          <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm">
+            <span className="font-semibold text-navy">Owned, Rival, Trade, Other</span>
+            <GuideButton topic="sources" label="What the source labels mean" />
+          </div>
           {sources.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted">This run did not cite a URL. Named-but-uncited still counts as named, not as owned.</p>
           ) : (
@@ -239,85 +243,9 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
         </div>
       )}
 
-      {tab === "executive" && (
-        <article className="mt-4 border border-line bg-card p-6">
-          <p className="text-xs font-semibold tracking-[0.18em] text-muted">EXECUTIVE · {run.rows[0]?.engine ?? "ChatGPT"} · UNITED STATES</p>
-          <h2 className="mt-2 font-serif text-3xl">{brief.share}% share of voice</h2>
-          <p className="mt-3 max-w-2xl leading-relaxed">{brief.summary}</p>
-          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[
-              ["Named", brief.named],
-              ["Cited", brief.cited],
-              ["First pick", brief.first],
-              ["Missing", run.rows.filter((row) => row.missing).length],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="border border-line bg-rail p-3">
-                <div className="text-xs text-muted">{label}</div>
-                <div className="mt-1 font-serif text-3xl text-navy">{value}</div>
-              </div>
-            ))}
-          </div>
-          <h3 className="mt-6 font-serif text-xl">Do this week</h3>
-          <p className="mt-2 text-sm leading-relaxed">{brief.next}</p>
-          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-            {brief.actions.slice(0, 3).map((action) => (
-              <li key={action.question}>
-                {action.gap}. {action.question}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-4 text-sm text-muted">
-            {run.note ? `Run by ${run.note}. ` : ""}
-            {run.rivals.length ? `Rivals in the wording: ${run.rivals.join(", ")}.` : "No rivals were written into the questions."}
-          </p>
-        </article>
-      )}
+      {tab === "executive" && <ReportView run={run} unit={scopeOf(run.bu).full} mode="executive" />}
 
-      {tab === "detailed" && (
-        <div className="mt-4 space-y-4">
-          <article className="border border-line bg-card p-5">
-            <h2 className="font-serif text-2xl">How to read a row</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted">
-              Cited means a jetsupport.com URL. Named means JSSI, Traxxall, AviatorMX or Conklin appeared. First pick means the answer recommended one of those. Missing means none of that. The page under each gap is the GEO job: publish it, then run the same question again.
-            </p>
-          </article>
-          {run.rows.map((row) => {
-            const action = brief.actions.find((item) => item.question === row.text);
-            return (
-              <article key={row.promptId} className="border border-line bg-card p-5">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                  <span className="text-faint">{row.promptId}</span>
-                  <span className="bg-chip px-2 py-0.5">{row.intent}</span>
-                  <span className="bg-chip px-2 py-0.5">{row.weight}×</span>
-                  {row.asr && <span className="bg-chip px-2 py-0.5 text-brass">ASR</span>}
-                  <span className={row.cited ? "text-success" : "text-muted"}>{row.cited ? "Cited" : "Not cited"}</span>
-                  <span className={row.named ? "text-navy" : "text-muted"}>{row.named ? "Named" : "Not named"}</span>
-                  <span className={row.firstPick ? "text-navy" : "text-muted"}>{row.firstPick ? "First pick" : "Not first"}</span>
-                  {row.missing && <span className="text-danger">Missing</span>}
-                </div>
-                <h3 className="mt-2 font-medium text-navy">{row.text}</h3>
-                <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap">{row.answer}</p>
-                {row.sources.length > 0 && (
-                  <ul className="mt-3 space-y-1 text-sm">
-                    {row.sources.map((url) => (
-                      <li key={url} className="break-all">
-                        <span className="mr-2 text-xs font-semibold text-link">{sourceKind(url)}</span>
-                        {url}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {action && (
-                  <p className="mt-3 border border-line bg-rail p-3 text-sm">
-                    <span className="font-semibold text-navy">{action.gap}. </span>
-                    Publish {action.page}
-                  </p>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+      {tab === "detailed" && <ReportView run={run} unit={scopeOf(run.bu).full} mode="detailed" />}
     </section>
   );
 }

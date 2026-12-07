@@ -43,6 +43,7 @@ export type GuideTopic =
   | "in-run"
   | "results"
   | "progress"
+  | "sources"
   | "desk"
   | "model"
   | "log"
@@ -307,7 +308,7 @@ export const useApp = create<State>((set, get) => ({
             filters: { ...emptyFilters, ...(saved.composer?.filters ?? {}) },
           },
           custom: saved.custom ?? [],
-          model: modelById(saved.model ?? DEFAULT_MODEL).id,
+          model: (saved.model ?? DEFAULT_MODEL) === "gpt-4.1" ? DEFAULT_MODEL : modelById(saved.model ?? DEFAULT_MODEL).id,
           people: saved.people?.length ? saved.people : seedPeople,
           audit: saved.audit ?? [],
           deskEmail,

@@ -8,7 +8,7 @@ export function VoiceChart({ data }: { data: { engine: string; share: number }[]
         <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16, top: 8, bottom: 0 }}>
           <CartesianGrid horizontal={false} stroke="#e1e5ea" />
           <XAxis type="number" domain={[0, 100]} tickFormatter={(v) => `${v}%`} stroke="#6b7785" fontSize={12} />
-          <YAxis type="category" dataKey="engine" width={84} stroke="#6b7785" fontSize={13} />
+          <YAxis type="category" dataKey="engine" width={120} stroke="#6b7785" fontSize={12} />
           <Bar dataKey="share" barSize={16}>
             {data.map((row, i) => (
               <Cell key={row.engine} fill={i === hi ? "#629CCD" : "#162852"} />

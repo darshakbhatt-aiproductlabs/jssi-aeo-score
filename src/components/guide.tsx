@@ -22,8 +22,8 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   dashboard: {
     title: "Dashboard",
     body: [
-      "Three cards for the company and unit you picked in the sidebar: how many questions are in that pack, when the last run was, and how many answers came back.",
-      "Until you run a Glance, the picture is a sample. A live run replaces it for that unit.",
+      "The cards and the chart read the same report as the Executive tab. Pick one run, or every finished run in this unit.",
+      "The engine name is the model that answered. A sample chart appears only when this unit has no run yet.",
     ],
   },
   voice: {
@@ -133,6 +133,15 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
       "If a batch fails, the bar stops and the error is written here. Answers that already came back stay.",
     ],
   },
+  sources: {
+    title: "What the source labels mean",
+    body: [
+      "Owned is a URL on jetsupport.com or jssi.com. That is the citation you want. The model used your page.",
+      "Rival is an OEM, a tracker, a lender, or another peer site. They took the source slot a buyer will trust.",
+      "Trade is a magazine or news site, such as AIN, Aviation Week, Flying, or BJT. Useful, and not your page.",
+      "Other is everything else: a manual, a marketplace, a forum, a PDF host. If the same host keeps winning, that question needs a page on your domain.",
+    ],
+  },
   desk: {
     title: "Desk lock",
     body: [
@@ -143,8 +152,8 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   model: {
     title: "Glance model",
     body: [
-      "Glance uses ChatGPT only. This choice is which OpenAI model the next run calls. GPT-4.1 is the default.",
-      "Pulse and Dossier stay closed until their keys exist. Changing the model does not turn those plans on.",
+      "The default is GPT-6 Luna. That is the model on the free ChatGPT plan in the United States, so a Glance matches what a buyer on the free plan is shown.",
+      "The API still meters Luna. It is the low-cost model that can search the web. Pulse and Dossier stay closed until their keys exist.",
     ],
   },
   log: {

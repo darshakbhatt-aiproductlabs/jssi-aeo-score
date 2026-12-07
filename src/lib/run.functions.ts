@@ -63,6 +63,7 @@ async function askOpenAI(apiKey: string, model: string, system: string, user: st
     body: JSON.stringify({
       model,
       tools: [{ type: "web_search" }],
+      ...(model.startsWith("gpt-6") ? { reasoning: { effort: "low" } } : {}),
       input: [
         { role: "system", content: system },
         { role: "user", content: user },

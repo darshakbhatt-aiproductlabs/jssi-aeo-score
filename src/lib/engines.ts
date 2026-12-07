@@ -25,13 +25,14 @@ export const plans: { id: PlanId; title: string; engines: EngineId[] }[] = [
 
 /** OpenAI list price plus one web-search call. Shown before a run, not a bill. */
 export const openaiModels: { id: string; label: string; input: number; output: number }[] = [
+  { id: "gpt-6-luna", label: "GPT-6 Luna", input: 0.1, output: 0.5 },
   { id: "gpt-4.1", label: "GPT-4.1", input: 2, output: 8 },
   { id: "gpt-4.1-mini", label: "GPT-4.1 mini", input: 0.4, output: 1.6 },
   { id: "gpt-4o", label: "GPT-4o", input: 2.5, output: 10 },
   { id: "gpt-4o-mini", label: "GPT-4o mini", input: 0.15, output: 0.6 },
 ];
 
-export const DEFAULT_MODEL = "gpt-4.1";
+export const DEFAULT_MODEL = "gpt-6-luna";
 
 const INPUT_TOKENS = 900;
 const OUTPUT_TOKENS = 500;

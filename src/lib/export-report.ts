@@ -1,0 +1,128 @@
+import type { Report } from "@/lib/report";
+
+export async function downloadPdf(report: Report) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
+  const lines = doc.splitTextToSize(plain(report), 500);
+  let y = 48;
+  doc.setFont("times", "normal");
+  doc.setFontSize(11);
+  for (const line of lines) {
+    if (y > 740) {
+      doc.addPage();
+      y = 48;
+    }
+    doc.text(String(line), 48, y);
+    y += 14;
+  }
+  doc.save(`${fileName(report)}.pdf`);
+}
+
+export async function downloadPpt(report: Report) {
+  const { default: PptxGenJS } = await import("pptxgenjs");
+  const ppt = new PptxGenJS();
+  ppt.author = "JSSI AEO";
+  ppt.title = report.runName;
+  const cover = ppt.addSlide();
+  cover.addText(report.runName, { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 28, color: "162852", fontFace: "Calibri" });
+  cover.addText(`${report.unit} · ${report.engine}`, { x: 0.5, y: 1.1, w: 9, h: 0.3, fontSize: 14, color: "6B7785" });
+  cover.addText(report.narrative, { x: 0.5, y: 1.6, w: 9, h: 1.2, fontSize: 16, color: "353D47" });
+  cover.addText(
+    [
+      { text: `Share of voice  ${report.share}%`, options: { breakLine: true } },
+      { text: `First pick  ${report.first}/${report.n}`, options: { breakLine: true } },
+      { text: `In the answer  ${report.named}/${report.n}`, options: { breakLine: true } },
+      { text: `Owned URL  ${report.cited}/${report.n}`, options: { breakLine: true } },
+      { text: `Weighted score  ${report.you.score}`, options: { breakLine: true } },
+    ],
+    { x: 0.5, y: 3.1, w: 9, h: 2, fontSize: 18, color: "162852" },
+  );
+
+  const actions = ppt.addSlide();
+  actions.addText("What to do next", { x: 0.5, y: 0.3, w: 9, h: 0.4, fontSize: 22, color: "162852" });
+  actions.addText(report.actions.map((line, i) => `${i + 1}. ${line}`).join("\n\n") || "No action from this run.", {
+    x: 0.5,
+    y: 0.9,
+    w: 9,
+    h: 4,
+    fontSize: 16,
+    color: "353D47",
+  });
+
+  const rank = ppt.addSlide();
+  rank.addText("How you ranked", { x: 0.5, y: 0.3, w: 9, h: 0.4, fontSize: 22, color: "162852" });
+  rank.addText(
+    report.standings
+      .slice(0, 8)
+      .map((s, i) => `${i + 1}. ${s.name}${s.you ? " (you)" : ""} — ${s.firstPicks} first pick · ${s.shortlisted} shortlisted · score ${s.score}`)
+      .join("\n"),
+    { x: 0.5, y: 0.9, w: 9, h: 4, fontSize: 16, color: "353D47" },
+  );
+
+  const lost = ppt.addSlide();
+  lost.addText("Questions to optimize", { x: 0.5, y: 0.3, w: 9, h: 0.4, fontSize: 22, color: "162852" });
+  lost.addText(
+    report.losses
+      .slice(0, 6)
+      .map((loss) => `${loss.kind} · ${loss.weight}×\n${loss.text}\n${loss.reason}`)
+      .join("\n\n") || "No losses in this run.",
+    { x: 0.5, y: 0.9, w: 9, h: 4.4, fontSize: 14, color: "353D47" },
+  );
+
+  await ppt.writeFile({ fileName: `${fileName(report)}.pptx` });
+}
+
+export async function downloadShot(node: HTMLElement, report: Report) {
+  const { toPng } = await import("html-to-image");
+  const data = await toPng(node, { backgroundColor: "#ffffff", pixelRatio: 2 });
+  const link = document.createElement("a");
+  link.href = data;
+  link.download = `${fileName(report)}.png`;
+  link.click();
+}
+
+function fileName(report: Report) {
+  return report.runName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "jssi-report";
+}
+
+function plain(report: Report) {
+  return [
+    report.runName,
+    `${report.unit} · ${report.engine}`,
+    report.partial ? `Partial picture: ${report.done} of ${report.expected} answers.` : "",
+    "",
+    report.narrative,
+    "",
+    `Share of voice ${report.share}%`,
+    `First pick ${report.first}/${report.n}`,
+    `In the answer ${report.named}/${report.n}`,
+    `Owned URL ${report.cited}/${report.n}`,
+    `Weighted score ${report.you.score}`,
+    "",
+    "How you ranked",
+    ...report.standings.map((s, i) => `${i + 1}. ${s.name} — first ${s.firstPicks}, shortlisted ${s.shortlisted}, avg rank ${s.avgRank ?? "—"}, score ${s.score}`),
+    "",
+    "By question type",
+    ...report.bands.map((b) => `${b.label}: ${b.firstPick}/${b.questions} first pick, ${b.shortlisted} shortlisted, ${b.cited} owned URL. ${b.what}`),
+    "",
+    "What to do next",
+    ...report.actions.map((line, i) => `${i + 1}. ${line}`),
+    "",
+    "Peers",
+    ...report.peers.map((p) => p.line),
+    "",
+    "Domains",
+    ...report.domains.slice(0, 8).map((d) => `${d.host} (${d.kind}) on ${d.count}`),
+    "",
+    "Owned URLs",
+    ...(report.ownedUrls.length ? report.ownedUrls.map((u) => u.url) : ["None in this run."]),
+    "",
+    "Questions you can optimize",
+    ...report.losses.map((l) => `${l.kind} · ${l.weight}× · ${l.text}\n${l.reason}\n${l.url}`),
+    "",
+    "Copy this brief",
+    report.brief,
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}

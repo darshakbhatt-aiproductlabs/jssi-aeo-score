@@ -103,7 +103,7 @@ function SettingsPage() {
             <GuideButton topic="model" label="What the model choice does" />
           </h2>
           <p className="mt-2 text-sm text-muted">
-            ChatGPT is the only live engine. {modelById(model).label} is the model a new Glance uses. Pulse and Dossier stay closed until their keys exist.
+            ChatGPT is the only live engine. The default is GPT-6 Luna, the model on the free ChatGPT plan in the United States. The API still meters it. Pulse and Dossier stay closed until their keys exist.
           </p>
           {deskEmail ? (
             <label className="mt-4 block max-w-sm text-sm">

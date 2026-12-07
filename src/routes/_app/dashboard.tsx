@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { promptsFor } from "@/data/prompts";
 import { VoiceChart } from "@/components/voice-chart";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { sampleVoice, sampleWhen } from "@/lib/sample";
+import { buildReport } from "@/lib/report";
 import { voiceShare } from "@/lib/score";
 import { useApp } from "@/lib/store";
 
@@ -14,11 +16,18 @@ export const Route = createFileRoute("/_app/dashboard")({
 function Dashboard() {
   const { product, unit, bu } = useFocus();
   const runs = useApp((s) => s.runs);
+  const setOpenRun = useApp((s) => s.setOpenRun);
   const prompts = promptsFor(bu, product.id);
-  const latest = runs.find((r) => r.bu === bu);
-  const liveVoice = latest
-    ? [{ engine: latest.live ? "Grok" : "Sample", share: voiceShare(latest.rows) }]
-    : null;
+  const unitRuns = runs.filter((run) => run.bu === bu && run.rows.length > 0);
+  const [pick, setPick] = useState("latest");
+  const selected = pick === "all" ? null : (unitRuns.find((run) => run.id === pick) ?? unitRuns[0] ?? null);
+  const picture = selected ?? (unitRuns[0] ? { ...unitRuns[0], rows: unitRuns.flatMap((run) => run.rows), name: "All runs" } : null);
+  const report = picture ? buildReport(picture, unit.full) : null;
+  const chart = selected
+    ? [{ engine: selected.model || "ChatGPT", share: voiceShare(selected.rows) }]
+    : unitRuns.length
+      ? unitRuns.map((run) => ({ engine: run.name || run.model || "Run", share: voiceShare(run.rows) }))
+      : null;
 
   return (
     <div>
@@ -30,7 +39,7 @@ function Dashboard() {
             <GuideButton topic="dashboard" label="About the dashboard" />
           </h1>
           <p className="mt-3 text-base leading-relaxed text-ink">
-            Measure whether JSSI is cited, named, or the first pick inside grounded answers for {unit.ask} in the United States — then see which domains the engines trusted.
+            The same reading as the executive report, for {unit.ask} in the United States.
           </p>
         </div>
         <Link to="/runs" className="bg-cta px-4 py-2.5 text-sm font-semibold text-navy">
@@ -38,60 +47,65 @@ function Dashboard() {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
-        <article className="rounded-2xl border border-line bg-card p-5">
-          <p className="text-xs font-semibold tracking-widest text-faint">PROMPTS IN TYPE</p>
-          <p className="mt-3 font-serif text-4xl">{prompts.length}</p>
-          <p className="mt-2 text-sm text-muted">
-            {prompts.filter((p) => !p.asr).length} clean · {prompts.filter((p) => p.asr).length} ASR
-          </p>
-          <Link to="/prompts" className="mt-3 inline-block text-sm font-semibold text-link">
-            Add more
-          </Link>
+      {unitRuns.length > 0 && (
+        <label className="mt-6 block max-w-md text-sm">
+          Run
+          <select value={selected ? selected.id : "all"} onChange={(e) => setPick(e.target.value)} className="mt-1 w-full border border-line bg-card px-3 py-2">
+            {unitRuns.map((run) => (
+              <option key={run.id} value={run.id}>
+                {run.name || "Glance"} · {run.model || "ChatGPT"} · {run.rows.length} answers
+              </option>
+            ))}
+            {unitRuns.length > 1 && <option value="all">All runs in {unit.label}</option>}
+          </select>
+        </label>
+      )}
+
+      <div className="mt-6 grid gap-4 md:grid-cols-4">
+        <article className="border border-line bg-card p-5">
+          <p className="text-xs font-semibold tracking-widest text-faint">FIRST PICK</p>
+          <p className="mt-3 font-serif text-4xl">{report ? `${report.first}/${report.n}` : "—"}</p>
+          <p className="mt-2 text-sm text-muted">{report ? "The buy" : "No run in this unit"}</p>
         </article>
-        <article className="rounded-2xl border border-line bg-card p-5">
-          <p className="text-xs font-semibold tracking-widest text-faint">LAST RUN</p>
-          <p className="mt-3 font-serif text-3xl leading-tight">
-            {latest
-              ? new Date(latest.createdAt).toLocaleString("en-US", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : sampleWhen}
-          </p>
-          <p className="mt-2 text-sm text-muted">{latest ? (latest.live ? "Live Glance" : "Saved run") : "Sample picture"}</p>
+        <article className="border border-line bg-card p-5">
+          <p className="text-xs font-semibold tracking-widest text-faint">OWNED URL</p>
+          <p className="mt-3 font-serif text-4xl">{report ? `${report.cited}/${report.n}` : prompts.length}</p>
+          <p className="mt-2 text-sm text-muted">{report ? "jetsupport.com cited" : `${prompts.filter((p) => !p.asr).length} clean · ${prompts.filter((p) => p.asr).length} ASR`}</p>
         </article>
-        <article className="rounded-2xl border border-line bg-card p-5">
-          <p className="text-xs font-semibold tracking-widest text-faint">ANSWERS CAPTURED</p>
-          <p className="mt-3 font-serif text-4xl">{latest ? latest.rows.length : prompts.length}</p>
-          <p className="mt-2 text-sm text-muted">{latest ? latest.mode : "Sample, not a live call"}</p>
+        <article className="border border-line bg-card p-5">
+          <p className="text-xs font-semibold tracking-widest text-faint">WEIGHTED SCORE</p>
+          <p className="mt-3 font-serif text-4xl">{report ? report.you.score : "—"}</p>
+          <p className="mt-2 text-sm text-muted">{report ? `Field leads at ${Math.max(0, ...report.standings.filter((s) => !s.you).map((s) => s.score), 0)}` : sampleWhen}</p>
+        </article>
+        <article className="border border-line bg-card p-5">
+          <p className="text-xs font-semibold tracking-widest text-faint">SHARE OF VOICE</p>
+          <p className="mt-3 font-serif text-4xl">{report ? `${report.share}%` : "—"}</p>
+          <p className="mt-2 text-sm text-muted">{report ? report.engine : "Sample until a Glance"}</p>
         </article>
       </div>
 
-      <section className="mt-4 rounded-2xl border border-line bg-card p-5 md:p-6">
+      {report && <p className="mt-4 max-w-3xl text-sm leading-relaxed">{report.narrative}</p>}
+
+      <section className="mt-4 border border-line bg-card p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 font-serif text-2xl">
               Share of voice
               <GuideButton topic="voice" label="What share of voice means" />
             </h2>
-            <p className="mt-1 text-sm text-muted">Named, cited or recommended — as a share of answers for this run.</p>
+            <p className="mt-1 text-sm text-muted">
+              {selected ? selected.model || "ChatGPT" : unitRuns.length ? "One bar per run in this unit." : "Sample, until this unit has a run."} Named, cited, or the first pick.
+            </p>
           </div>
-          <Link to="/results" className="text-sm font-semibold text-link">
-            Open result
-          </Link>
+          {selected && (
+            <Link to="/results" onClick={() => setOpenRun(selected.id)} className="text-sm font-semibold text-link">
+              Open result
+            </Link>
+          )}
         </div>
         <div className="mt-4">
-          <VoiceChart data={liveVoice ?? sampleVoice[bu]} />
+          <VoiceChart data={chart ?? sampleVoice[bu]} />
         </div>
-        {!latest && (
-          <p className="text-sm text-muted">
-            Sample across five engines for {unit.full}. A live Glance replaces the Grok bar with what the model actually said. Other engines stay sample until they are connected.
-          </p>
-        )}
       </section>
     </div>
   );
