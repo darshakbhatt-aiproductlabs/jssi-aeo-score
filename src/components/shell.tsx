@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ClipboardList,
   Home,
+  Info,
   Layers,
   LayoutDashboard,
   List,
@@ -17,6 +18,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { productById, products, scopeOf, units } from "@/data/bus";
 import { peers } from "@/data/peers";
+import { GuideTray } from "@/components/guide";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +40,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const setBu = useApp((s) => s.setBu);
   const railOpen = useApp((s) => s.railOpen);
   const setRail = useApp((s) => s.setRail);
+  const setGuide = useApp((s) => s.setGuide);
   const collapsed = useApp((s) => s.collapsed);
   const setCollapsed = useApp((s) => s.setCollapsed);
   const hydrate = useApp((s) => s.hydrate);
@@ -263,7 +266,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           </div>
-          <main className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-10">{children}</main>
+          <div className="flex justify-end px-5 pt-4 md:px-10">
+            <button type="button" onClick={() => setGuide("page")} className="inline-flex items-center gap-2 border border-line bg-card px-3 py-1.5 text-sm font-semibold text-navy">
+              <Info className="size-4 text-link" />
+              About this page
+            </button>
+          </div>
+          <main className="mx-auto w-full max-w-5xl px-5 py-6 md:px-10 md:py-8">{children}</main>
+          <GuideTray />
         </div>
       </div>
     </div>

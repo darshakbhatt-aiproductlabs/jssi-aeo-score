@@ -306,7 +306,7 @@ function RunsPage() {
             <Select label="Voice" value={filters.voice} onChange={(value) => patchFilters({ voice: value as typeof filters.voice })} options={[["all", "Clean and ASR"], ["clean", "Clean only"], ["asr", "ASR only"]]} />
             <Select label="Rivals" value={filters.rivalFilter} onChange={(value) => patchFilters({ rivalFilter: value as typeof filters.rivalFilter })} options={[["any", "Rivals: any"], ["yes", "Uses {RIVALS}"], ["no", "No rival slot"]]} />
             <Select label="Unit" value={bu === "all" ? filters.unitFilter : bu} onChange={(value) => patchFilters({ unitFilter: value as typeof filters.unitFilter })} disabled={bu !== "all"} options={[["all", "All units"], ...activeUnits.map((item) => [item.id, item.label] as [string, string])]} />
-            <Select label="Weight" value={filters.weight} onChange={(value) => patchFilters({ weight: value })} options={[["any", "Any weight"], ["4", "4× compare"], ["3", "3×"], ["2", "2×"], ["1", "1× cost"]]} />
+            <Select label="Weight" value={filters.weight} onChange={(value) => patchFilters({ weight: value })} options={[["any", "Any weight"], ["4", "4× Head-to-head"], ["3", "3× Shortlist"], ["2", "2× Judgment"], ["1", "1× Lookup"]]} />
           </div>
         </Fold>
 

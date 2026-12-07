@@ -1,16 +1,13 @@
 import { useId, useState } from "react";
 import { activeUnits, type Bu, type Scope } from "@/data/bus";
 import type { Intent, PromptRow } from "@/data/prompts";
+import { weightGuide } from "@/data/guide";
+
 import { useApp } from "@/lib/store";
 
 export const questionIntents: Intent[] = ["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"];
 
-const weights = [
-  ["4", "4× compare"],
-  ["3", "3× shortlist"],
-  ["2", "2× trust or process"],
-  ["1", "1× cost"],
-] as const;
+const weights = weightGuide.map((item) => [String(item.n), `${item.n}× ${item.name}`] as const);
 
 export function QuestionForm({ bu, onAdded }: { bu: Scope; onAdded?: (row: PromptRow) => void }) {
   const addCustom = useApp((s) => s.addCustom);
@@ -65,7 +62,7 @@ export function QuestionForm({ bu, onAdded }: { bu: Scope; onAdded?: (row: Promp
           onChange={(e) => setText(e.target.value)}
           rows={3}
           required
-          placeholder="Ask it the way a US buyer would"
+          placeholder="Ask it the way a US buyer would. Use {RIVALS} where peer names should go."
           className="mt-1 w-full border border-line bg-paper px-3 py-2"
         />
       </label>

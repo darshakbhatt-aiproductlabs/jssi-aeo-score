@@ -24,6 +24,8 @@ export type DeskPerson = {
 
 const seedPeople: DeskPerson[] = [{ email: DESK_ADMIN, role: "admin", addedAt: "2026-12-07" }];
 
+export type GuideTopic = "page" | "weight" | "operator";
+
 export type Mode = "glance" | "pulse" | "dossier";
 
 export type AnswerRow = {
@@ -104,6 +106,7 @@ type State = {
   productId: string;
   bu: Scope;
   railOpen: boolean;
+  guide: GuideTopic | null;
   collapsed: boolean;
   runs: Analysis[];
   setups: SavedSetup[];
@@ -119,6 +122,7 @@ type State = {
   setProduct: (id: string, bu: Scope) => void;
   setBu: (bu: Scope) => void;
   setRail: (open: boolean) => void;
+  setGuide: (topic: GuideTopic | null) => void;
   setCollapsed: (v: boolean) => void;
   addRun: (run: Analysis) => void;
   saveSetup: (setup: SavedSetup) => void;
@@ -143,6 +147,7 @@ export const useApp = create<State>((set, get) => ({
   productId: "all",
   bu: "all",
   railOpen: false,
+  guide: null,
   collapsed: false,
   runs: [],
   setups: [],
@@ -164,6 +169,7 @@ export const useApp = create<State>((set, get) => ({
     persist(get());
   },
   setRail: (railOpen) => set({ railOpen }),
+  setGuide: (guide) => set({ guide }),
   setCollapsed: (collapsed) => set({ collapsed }),
   addRun: (run) => {
     set({ runs: [run, ...get().runs].slice(0, 24), openRunId: run.id });

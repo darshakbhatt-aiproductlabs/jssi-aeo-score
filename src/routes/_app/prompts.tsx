@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { Bu } from "@/data/bus";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { QuestionForm } from "@/components/question-form";
+import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -110,7 +111,11 @@ function PromptsPage() {
             <tr>
               <th className="px-4 py-3 font-semibold">ID</th>
               <th className="px-4 py-3 font-semibold">Intent</th>
-              <th className="px-4 py-3 font-semibold">Wt</th>
+              <th className="px-4 py-3 font-semibold">
+                <span className="inline-flex items-center gap-1">
+                  Wt <GuideButton topic="weight" label="What weight means" />
+                </span>
+              </th>
               <th className="px-4 py-3 font-semibold">Unit</th>
               <th className="px-4 py-3 font-semibold">Prompt</th>
             </tr>
@@ -125,13 +130,35 @@ function PromptsPage() {
                 </td>
                 <td className="px-4 py-3">{p.weight}×</td>
                 <td className="px-4 py-3 uppercase">{p.bu}</td>
-                <td className="px-4 py-3">{p.text}</td>
+                <td className="px-4 py-3">
+                  <PromptText text={p.text} />
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     </div>
+  );
+}
+
+function PromptText({ text }: { text: string }) {
+  const setGuide = useApp((s) => s.setGuide);
+  const parts = text.split("{RIVALS}");
+  if (parts.length === 1) return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={`${i}-${part.slice(0, 8)}`}>
+          {part}
+          {i < parts.length - 1 && (
+            <button type="button" onClick={() => setGuide("operator")} className="mx-0.5 border border-line bg-pine-soft px-1 font-semibold text-navy">
+              {"{RIVALS}"}
+            </button>
+          )}
+        </span>
+      ))}
+    </>
   );
 }
 
