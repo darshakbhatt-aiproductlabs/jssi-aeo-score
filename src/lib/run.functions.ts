@@ -1,11 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { readDesk } from "@/lib/desk.functions";
-import { GLANCE_MAX } from "@/lib/engines";
+import { DEFAULT_MODEL, GLANCE_MAX, modelById } from "@/lib/engines";
 
 type Ask = { id: string; text: string };
 
 export const runGlance = createServerFn({ method: "POST" })
-  .validator((input: { prompts: Ask[]; rivals: string[]; unit: string; token?: string }) => {
+  .validator((input: { prompts: Ask[]; rivals: string[]; unit: string; token?: string; model?: string }) => {
     if (!input?.prompts?.length) throw new Error("Pick at least one question.");
     if (input.prompts.length > GLANCE_MAX) throw new Error(`A Glance runs up to ${GLANCE_MAX} questions.`);
     return {
@@ -13,6 +13,7 @@ export const runGlance = createServerFn({ method: "POST" })
       rivals: (input.rivals ?? []).slice(0, 8).map((r) => String(r).slice(0, 80)),
       unit: String(input.unit ?? "").slice(0, 120),
       token: String(input.token ?? ""),
+      model: modelById(String(input.model ?? DEFAULT_MODEL)).id,
     };
   })
   .handler(async ({ data }) => {
@@ -41,7 +42,7 @@ export const runGlance = createServerFn({ method: "POST" })
         const prompt = queue.shift();
         if (!prompt) return;
         const user = `Unit: ${data.unit}. Peers in view: ${data.rivals.join(", ") || "none specified"}.\n\nQuestion: ${prompt.text}`;
-        const answer = await askOpenAI(apiKey, system, user);
+        const answer = await askOpenAI(apiKey, data.model, system, user);
         if (!answer.ok) throw new Error(answer.error);
         answers.push({ id: prompt.id, answer: answer.text });
       }
@@ -51,16 +52,16 @@ export const runGlance = createServerFn({ method: "POST" })
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : "OpenAI failed." };
     }
-    return { ok: true as const, answers, engine: "ChatGPT", model: "gpt-4.1" };
+    return { ok: true as const, answers, engine: "ChatGPT", model: data.model };
   });
 
-async function askOpenAI(apiKey: string, system: string, user: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+async function askOpenAI(apiKey: string, model: string, system: string, user: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
   const searched = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers,
     body: JSON.stringify({
-      model: "gpt-4.1",
+      model,
       tools: [{ type: "web_search" }],
       input: [
         { role: "system", content: system },
@@ -83,7 +84,7 @@ async function askOpenAI(apiKey: string, system: string, user: string): Promise<
     method: "POST",
     headers,
     body: JSON.stringify({
-      model: "gpt-4.1",
+      model,
       temperature: 0.2,
       max_tokens: 700,
       messages: [

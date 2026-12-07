@@ -57,3 +57,17 @@ export const unlockDesk = createServerFn({ method: "POST" })
     }
     return { ok: true as const, token: await signDesk(data.email), email: data.email };
   });
+
+export const confirmDesk = createServerFn({ method: "POST" })
+  .validator((input: { token?: string; password?: string }) => ({
+    token: String(input?.token ?? ""),
+    password: String(input?.password ?? ""),
+  }))
+  .handler(async ({ data }) => {
+    const who = await readDesk(data.token);
+    if (!who) return { ok: false as const, error: "Unlock the desk first." };
+    const password = process.env.JSSI_DESK_PASSWORD || "TestJSSI";
+    const passOk = data.password.length === password.length && data.password === password;
+    if (!passOk) return { ok: false as const, error: "That password does not match the desk." };
+    return { ok: true as const, email: who };
+  });

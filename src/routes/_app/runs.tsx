@@ -6,7 +6,7 @@ import { defaultRivals } from "@/data/peers";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
-import { engines, estimateUsd, GLANCE_MAX, money, plans, type EngineId, type PlanId } from "@/lib/engines";
+import { engines, estimateUsd, GLANCE_MAX, money, modelById, plans, type EngineId, type PlanId } from "@/lib/engines";
 import { runGlance } from "@/lib/run.functions";
 import { scoreAnswer } from "@/lib/score";
 import { useApp } from "@/lib/store";
@@ -25,6 +25,8 @@ function RunsPage() {
   const addRun = useApp((s) => s.addRun);
   const deskToken = useApp((s) => s.deskToken);
   const deskEmail = useApp((s) => s.deskEmail);
+  const model = useApp((s) => s.model);
+  const record = useApp((s) => s.record);
   const navigate = useNavigate();
   const library = useMemo(
     () => [...custom.filter((c) => (bu === "all" ? c.bu !== "advisory" : c.bu === bu)), ...promptsFor(bu, product.id)],
@@ -45,6 +47,7 @@ function RunsPage() {
   const [more, setMore] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [runName, setRunName] = useState("");
   const [error, setError] = useState("");
   const [keys, setKeys] = useState<Record<EngineId, boolean> | null>(null);
 
@@ -93,7 +96,8 @@ function RunsPage() {
   const selected = library.filter((row) => picked.includes(row.id));
   const sending = selected.slice(0, GLANCE_MAX);
   const jobs = plan === "glance" ? sending.length : selected.length * (plans.find((p) => p.id === plan)?.engines.length ?? 1);
-  const cost = estimateUsd(plan === "glance" ? sending.length : jobs);
+  const cost = estimateUsd(plan === "glance" ? sending.length : jobs, model);
+  const chosenModel = modelById(model);
   const planEngines = engines.filter((engine) => engine.plans.includes(plan));
   const glanceReady = Boolean(keys?.openai && deskToken);
 
@@ -129,6 +133,11 @@ function RunsPage() {
       setError("Select at least one question.");
       return;
     }
+    const name = runName.trim();
+    if (name.length < 2) {
+      setError("Name this run before you start it.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await runGlance({
@@ -137,6 +146,7 @@ function RunsPage() {
           rivals: pickedRivals.map((r) => r.trim()).filter(Boolean),
           unit: `${product.name} · ${unit.full}`,
           token: deskToken,
+          model,
         },
       });
       if (!res.ok) {
@@ -151,6 +161,8 @@ function RunsPage() {
         productId,
         rivals: pickedRivals.map((r) => r.trim()).filter(Boolean),
         live: true,
+        name,
+        model: res.model,
         note: deskEmail ?? undefined,
         rows: sending.map((row) => {
           const answer = res.answers.find((item) => item.id === row.id)?.answer ?? "";
@@ -167,6 +179,7 @@ function RunsPage() {
           };
         }),
       });
+      if (deskEmail) record(deskEmail, "run", `Started “${name}” on ${res.model}`);
       navigate({ to: "/results" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "The run failed.");
@@ -345,7 +358,7 @@ function RunsPage() {
               {plan === "glance" ? sending.length : selected.length} questions · {planEngines.length} {planEngines.length === 1 ? "engine" : "engines"} = {plan === "glance" ? sending.length : jobs} jobs
             </span>
           </p>
-          <p className="mt-1 text-sm text-muted">About {money(cost)}. OpenAI gpt-4.1 list price plus one web search per job. Not a bill.</p>
+          <p className="mt-1 text-sm text-muted">About {money(cost)}. {chosenModel.label} list price plus one web search per job. Not a bill.</p>
           {selected.length > GLANCE_MAX && plan === "glance" && (
             <p className="mt-2 text-sm text-brass">Glance sends the first {GLANCE_MAX}. The rest stay selected and are not sent.</p>
           )}
@@ -355,7 +368,7 @@ function RunsPage() {
               return (
                 <li key={engine.id} className="text-sm">
                   <span className={cn("mr-2 inline-block size-3 border align-middle", on && plan === "glance" ? "bg-pine" : "bg-card")} />
-                  {engine.name} · {engine.model}
+                  {engine.name} · {engine.id === "openai" ? chosenModel.id : engine.model}
                   <span className="mt-0.5 block text-xs text-muted">{on ? "Key connected" : "Missing key"} · {engine.vendor}</span>
                 </li>
               );
@@ -373,9 +386,20 @@ function RunsPage() {
           </ul>
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
           {deskToken ? (
-            <button onClick={fire} disabled={busy || !glanceReady || plan !== "glance"} className="mt-4 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
-              {busy ? "Running Glance…" : `Start Glance · ${money(estimateUsd(sending.length))}`}
-            </button>
+            <>
+              <label className="mt-4 block text-sm font-semibold text-navy">
+                Run name
+                <input
+                  value={runName}
+                  onChange={(e) => setRunName(e.target.value)}
+                  placeholder="Challenger 650 vs OnPoint"
+                  className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
+                />
+              </label>
+              <button onClick={fire} disabled={busy || !glanceReady || plan !== "glance"} className="mt-3 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
+                {busy ? "Running Glance…" : `Start Glance · ${money(estimateUsd(sending.length, model))}`}
+              </button>
+            </>
           ) : (
             <Link to="/settings" className="mt-4 block bg-cta px-4 py-3 text-center text-sm font-semibold text-navy">
               Unlock to run

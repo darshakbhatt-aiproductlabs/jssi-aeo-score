@@ -23,17 +23,28 @@ export const plans: { id: PlanId; title: string; engines: EngineId[] }[] = [
   { id: "dossier", title: "Dossier", engines: ["openai", "gemini", "grok", "claude", "perplexity"] },
 ];
 
-/** OpenAI gpt-4.1 list price plus one web-search call. Shown before a run, not a bill. */
-const INPUT_PER_M = 2;
-const OUTPUT_PER_M = 8;
+/** OpenAI list price plus one web-search call. Shown before a run, not a bill. */
+export const openaiModels: { id: string; label: string; input: number; output: number }[] = [
+  { id: "gpt-4.1", label: "GPT-4.1", input: 2, output: 8 },
+  { id: "gpt-4.1-mini", label: "GPT-4.1 mini", input: 0.4, output: 1.6 },
+  { id: "gpt-4o", label: "GPT-4o", input: 2.5, output: 10 },
+  { id: "gpt-4o-mini", label: "GPT-4o mini", input: 0.15, output: 0.6 },
+];
+
+export const DEFAULT_MODEL = "gpt-4.1";
+
 const INPUT_TOKENS = 900;
 const OUTPUT_TOKENS = 500;
 const SEARCH_USD = 0.01;
 
-export const USD_PER_JOB = INPUT_TOKENS * (INPUT_PER_M / 1_000_000) + OUTPUT_TOKENS * (OUTPUT_PER_M / 1_000_000) + SEARCH_USD;
+export function modelById(id: string) {
+  return openaiModels.find((model) => model.id === id) ?? openaiModels[0];
+}
 
-export function estimateUsd(jobs: number) {
-  return Math.round(jobs * USD_PER_JOB * 100) / 100;
+export function estimateUsd(jobs: number, modelId = DEFAULT_MODEL) {
+  const model = modelById(modelId);
+  const each = INPUT_TOKENS * (model.input / 1_000_000) + OUTPUT_TOKENS * (model.output / 1_000_000) + SEARCH_USD;
+  return Math.round(jobs * each * 100) / 100;
 }
 
 export function money(usd: number) {

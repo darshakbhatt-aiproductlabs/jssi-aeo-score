@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { productById, scopeOf } from "@/data/bus";
+import { confirmDesk } from "@/lib/desk.functions";
 import { briefFor, sourceKind } from "@/lib/score";
 import { useApp, type Analysis } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -15,8 +16,15 @@ function ResultsPage() {
   const runs = useApp((s) => s.runs);
   const openRunId = useApp((s) => s.openRunId);
   const setOpenRun = useApp((s) => s.setOpenRun);
+  const deskEmail = useApp((s) => s.deskEmail);
+  const deskToken = useApp((s) => s.deskToken);
+  const deleteRun = useApp((s) => s.deleteRun);
+  const record = useApp((s) => s.record);
   const active = runs.find((r) => r.id === openRunId) ?? runs[0] ?? null;
   const [tab, setTab] = useState<Tab>("matrix");
+  const [password, setPassword] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   return (
     <div>
@@ -54,10 +62,10 @@ function ResultsPage() {
                     onClick={() => setOpenRun(run.id)}
                     className={cn("cursor-pointer border-t border-line", active?.id === run.id && "bg-pine-soft")}
                   >
-                    <td className="px-4 py-3 font-medium">{productById(run.productId).name}</td>
+                    <td className="px-4 py-3 font-medium">{run.name || productById(run.productId).name}</td>
                     <td className="px-4 py-3">{scopeOf(run.bu).label}</td>
                     <td className="px-4 py-3 capitalize">{run.mode}</td>
-                    <td className="px-4 py-3">Grok</td>
+                    <td className="px-4 py-3">{run.model || run.rows[0]?.engine || "ChatGPT"}</td>
                     <td className="px-4 py-3 text-muted">
                       {new Date(run.createdAt).toLocaleString("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
                     </td>
@@ -66,6 +74,46 @@ function ResultsPage() {
               </tbody>
             </table>
           </div>
+          {active && deskEmail && (
+            <form
+              className="mt-3 flex flex-wrap items-end gap-2 border border-line bg-card p-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setDeleteError("");
+                setDeleting(true);
+                try {
+                  const res = await confirmDesk({ data: { token: deskToken ?? "", password } });
+                  if (!res.ok) {
+                    setDeleteError(res.error);
+                    return;
+                  }
+                  const label = active.name || productById(active.productId).name;
+                  deleteRun(active.id);
+                  record(deskEmail, "delete", `Deleted run “${label}”`);
+                  setPassword("");
+                } catch (err) {
+                  setDeleteError(err instanceof Error ? err.message : "Could not delete.");
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              <label className="text-sm">
+                Desk password to delete “{active.name || productById(active.productId).name}”
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="mt-1 block w-64 border border-line bg-paper px-3 py-2"
+                />
+              </label>
+              <button disabled={deleting} className="border border-danger px-3 py-2 text-sm font-semibold text-danger disabled:opacity-60">
+                {deleting ? "Checking…" : "Delete this run"}
+              </button>
+              {deleteError && <p className="text-sm text-danger">{deleteError}</p>}
+            </form>
+          )}
           {active && <RunDetail run={active} tab={tab} setTab={setTab} />}
         </>
       )}
