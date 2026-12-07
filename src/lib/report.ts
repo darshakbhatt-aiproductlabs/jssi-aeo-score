@@ -1,6 +1,7 @@
 import type { Analysis, AnswerRow } from "@/lib/store";
 import { peers } from "@/data/peers";
 import { sourceKind } from "@/lib/score";
+import { analyzeRun, type Intel } from "@/lib/intelligence";
 
 export type Standing = {
   name: string;
@@ -63,6 +64,7 @@ export type Report = {
   articles: { title: string; url: string; why: string }[];
   backlinks: { host: string; count: number; note: string }[];
   brief: string;
+  intel: Intel;
 };
 
 const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
@@ -118,6 +120,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
   const actions = actionLines(you, best, bands, losses, cited, n);
   const narrative = narrate(you, best, bands, n);
   const brief = briefText({ run, unitLabel, n, first, named, cited, peersNext, losses });
+  const intel = analyzeRun(rows, run.rivals);
 
   return {
     runName: run.name || "Glance",
@@ -144,6 +147,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     articles,
     backlinks,
     brief,
+    intel,
   };
 }
 

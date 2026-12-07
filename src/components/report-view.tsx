@@ -63,6 +63,69 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       )}
 
       <section className="bg-card p-5">
+        <p className="text-xs font-semibold tracking-[0.18em] text-muted">HOW THIS IS READ</p>
+        <h2 className="mt-2 font-serif text-3xl">
+          {report.intel.jobsWon} of {report.intel.jobs.filter((job) => job.result !== "empty").length || 0} buyer jobs won
+          {report.intel.wrong > 0 ? `. ${report.intel.wrong} claim${report.intel.wrong === 1 ? "" : "s"} contradict the truth card.` : "."}
+        </h2>
+        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{report.intel.method}</p>
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
+            <article key={job.id} className="border border-line bg-rail p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-serif text-xl">{job.label}</h3>
+                <span className={job.result === "win" ? "text-success" : job.result === "loss" ? "text-danger" : "text-brass"}>{job.result}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">{job.buyer}</p>
+              <p className="mt-2 text-sm leading-relaxed">{job.why}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="bg-card p-5">
+        <h2 className="font-serif text-2xl">Claims in the answers</h2>
+        <ul className="mt-3 space-y-3">
+          {report.intel.claims.filter((claim) => claim.verdict !== "held").slice(0, mode === "executive" ? 4 : 12).map((claim) => (
+            <li key={`${claim.question}-${claim.verdict}-${claim.sentence}`} className="border-t border-line pt-3 text-sm">
+              <p className="text-xs font-semibold tracking-wide text-faint">{claim.verdict}</p>
+              <p className="mt-1 text-navy">{claim.sentence}</p>
+              <p className="mt-1">{claim.note}</p>
+              <p className="mt-1 text-muted">{claim.question}</p>
+            </li>
+          ))}
+          {report.intel.claims.filter((claim) => claim.verdict !== "held").length === 0 && (
+            <li className="text-sm text-muted">No contradicted claim, no rival buy, and no missing source in the answers in hand.</li>
+          )}
+        </ul>
+      </section>
+
+      <section className="bg-card p-5">
+        <h2 className="font-serif text-2xl">Who the model trusted</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          {report.intel.trusted.length === 0 && <li className="text-muted">No URL was attached. A mention with no host is not a citation.</li>}
+          {report.intel.trusted.map((host) => (
+            <li key={host.host}>
+              <span className="font-semibold text-navy">{host.host}</span> · {host.role} · {host.count}. {host.matters}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="bg-card p-5">
+        <h2 className="font-serif text-2xl">What to publish</h2>
+        <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm">
+          {report.intel.publishes.slice(0, mode === "executive" ? 3 : 6).map((item) => (
+            <li key={`${item.question}-${item.work}`}>
+              <span className="font-semibold text-navy">{item.work}.</span> {item.because}
+              <span className="mt-1 block text-muted">{item.question}</span>
+              <span className="mt-1 block break-all text-link">{item.url}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="bg-card p-5">
         <h2 className="font-serif text-3xl">{report.narrative}</h2>
         <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
           <Kpi label="Share of voice" value={`${report.share}%`} />
@@ -74,9 +137,9 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       </section>
 
       <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">How you ranked</h2>
+        <h2 className="font-serif text-2xl">Mention math</h2>
         <p className="mt-2 text-sm text-muted">
-          Compare is weighted 4×, best-of 3×, judgment 2×, a lookup 1×. A first pick scores three times the weight. A shortlist mention scores the weight once. An owned URL adds the weight again, for JSSI only. A compare miss outweighs a win on a cost question.
+          This is who was named. It is not the decision. A name with a false claim, or a name with no jetsupport.com URL, is not a win. Compare is weighted 4×, best-of 3×, judgment 2×, a lookup 1×.
         </p>
         <RankChart report={report} />
         <ol className="mt-4 space-y-2 text-sm">

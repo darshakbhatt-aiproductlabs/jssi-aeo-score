@@ -4,7 +4,7 @@ import { promptsFor } from "@/data/prompts";
 import { VoiceChart } from "@/components/voice-chart";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
-import { sampleVoice, sampleWhen } from "@/lib/sample";
+import { sampleVoice } from "@/lib/sample";
 import { buildReport } from "@/lib/report";
 import { voiceShare } from "@/lib/score";
 import { useApp } from "@/lib/store";
@@ -73,9 +73,9 @@ function Dashboard() {
           <p className="mt-2 text-sm text-muted">{report ? "jetsupport.com cited" : `${prompts.filter((p) => !p.asr).length} clean · ${prompts.filter((p) => p.asr).length} ASR`}</p>
         </article>
         <article className="border border-line bg-card p-5">
-          <p className="text-xs font-semibold tracking-widest text-faint">WEIGHTED SCORE</p>
-          <p className="mt-3 font-serif text-4xl">{report ? report.you.score : "—"}</p>
-          <p className="mt-2 text-sm text-muted">{report ? `Field leads at ${Math.max(0, ...report.standings.filter((s) => !s.you).map((s) => s.score), 0)}` : sampleWhen}</p>
+          <p className="text-xs font-semibold tracking-widest text-faint">JOBS WON</p>
+          <p className="mt-3 font-serif text-4xl">{report ? `${report.intel.jobsWon}/${report.intel.jobs.filter((job) => job.result !== "empty").length}` : "—"}</p>
+          <p className="mt-2 text-sm text-muted">{report ? (report.intel.wrong ? `${report.intel.wrong} false claim${report.intel.wrong === 1 ? "" : "s"}` : "No false claim") : "No run in this unit"}</p>
         </article>
         <article className="border border-line bg-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">SHARE OF VOICE</p>
@@ -84,7 +84,7 @@ function Dashboard() {
         </article>
       </div>
 
-      {report && <p className="mt-4 max-w-3xl text-sm leading-relaxed">{report.narrative}</p>}
+      {report && <p className="mt-4 max-w-3xl text-sm leading-relaxed">{report.intel.jobs.find((job) => job.result === "loss")?.why ?? report.narrative}</p>}
 
       <section className="mt-4 border border-line bg-card p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
