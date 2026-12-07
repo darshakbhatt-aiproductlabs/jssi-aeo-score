@@ -119,7 +119,10 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
   const first = rows.filter((r) => r.firstPick).length;
   const missing = rows.filter((r) => r.missing).length;
   const share = n ? Math.round((rows.filter((r) => r.named || r.cited || r.firstPick).length / n) * 100) : 0;
-  const expected = run.expected ?? n;
+  const calls = run.expected ?? n + second.length;
+  const paired = second.length > 0 && n > 0 && second.length >= n;
+  const expected = paired ? n : calls;
+  const complete = calls > 0 && run.rows.length >= calls;
   const bands = BANDS.map((band) => bandOf(band, rows)).filter((band) => band.questions > 0);
   const losses = rows.map((row) => lossOf(row, perQuestion.find((q) => q.row === row))).filter((loss): loss is Loss => Boolean(loss));
   const peersNext = peerNotes(others, perQuestion, n);
@@ -167,7 +170,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     runName: run.name || "Glance",
     engine: run.model || rows[0]?.engine || "ChatGPT",
     unit: unitLabel,
-    partial: run.status === "running" || run.status === "error" || n < expected,
+    partial: run.status === "error" || (!complete && (run.status === "running" || n < expected)),
     done: n,
     expected,
     n,
