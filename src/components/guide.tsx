@@ -180,6 +180,14 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
       "Pulse adds Gemini and Grok. Dossier adds Perplexity and Claude on top of Pulse. Both wait until those keys are on the server.",
     ],
   },
+  phase2: {
+    title: "Phase 2",
+    body: [
+      "Decision questions are the ones that enroll a program, compare an aircraft, or finance it. Operate questions are cost, an AOG, a process, tracking, and the part. Do not average them.",
+      "What moved compares the last two runs in this business unit. It is not a week of history. That needs a database and a schedule.",
+      "The service list is not built. A row there names the key or the vendor that is still missing.",
+    ],
+  },
 };
 
 export function GuideButton({ topic, label }: { topic: GuideTopic; label: string }) {

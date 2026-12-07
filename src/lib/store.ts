@@ -48,7 +48,8 @@ export type GuideTopic =
   | "desk"
   | "model"
   | "log"
-  | "plans";
+  | "plans"
+  | "phase2";
 
 export type Mode = "glance" | "pulse" | "dossier";
 
@@ -157,6 +158,7 @@ type State = {
   model: string;
   people: DeskPerson[];
   audit: AuditEvent[];
+  tasks: Record<string, "open" | "drafted" | "live">;
   hydrated: boolean;
   setProduct: (id: string, bu: Scope) => void;
   setBu: (bu: Scope) => void;
@@ -177,6 +179,7 @@ type State = {
   setModel: (model: string) => void;
   deleteRun: (id: string) => void;
   record: (email: string, action: AuditAction, detail: string) => void;
+  setTask: (question: string, state: "open" | "drafted" | "live") => void;
   clearRuns: () => void;
   hydrate: () => void;
 };
@@ -200,6 +203,7 @@ export const useApp = create<State>((set, get) => ({
   model: DEFAULT_MODEL,
   people: seedPeople,
   audit: [],
+  tasks: {},
   hydrated: false,
   setProduct: (productId, bu) => {
     set({ productId, bu });
@@ -285,6 +289,10 @@ export const useApp = create<State>((set, get) => ({
     set({ audit: [event, ...get().audit].slice(0, 200) });
     persist(get());
   },
+  setTask: (question, state) => {
+    set({ tasks: { ...get().tasks, [question]: state } });
+    persist(get());
+  },
   clearRuns: () => {
     set({ runs: [], openRunId: null });
     persist(get());
@@ -324,6 +332,7 @@ export const useApp = create<State>((set, get) => ({
           model: (saved.model ?? DEFAULT_MODEL) === "gpt-4.1" ? DEFAULT_MODEL : modelById(saved.model ?? DEFAULT_MODEL).id,
           people: saved.people?.length ? saved.people : seedPeople,
           audit: saved.audit ?? [],
+          tasks: saved.tasks ?? {},
           deskEmail,
           deskToken,
           hydrated: true,
@@ -351,6 +360,7 @@ function persist(state: State) {
       model: state.model,
       people: state.people,
       audit: state.audit,
+      tasks: state.tasks,
     }),
   );
 }

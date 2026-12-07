@@ -14,6 +14,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCompaniesRouteImport } from './routes/_app/companies'
 import { Route as AppContactRouteImport } from './routes/_app/contact'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppNextRouteImport } from './routes/_app/next'
 import { Route as AppPlansRouteImport } from './routes/_app/plans'
 import { Route as AppPromptsRouteImport } from './routes/_app/prompts'
 import { Route as AppResultsRouteImport } from './routes/_app/results'
@@ -42,6 +43,11 @@ const AppContactRoute = AppContactRouteImport.update({
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNextRoute = AppNextRouteImport.update({
+  id: '/next',
+  path: '/next',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlansRoute = AppPlansRouteImport.update({
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/companies': typeof AppCompaniesRoute
   '/contact': typeof AppContactRoute
   '/dashboard': typeof AppDashboardRoute
+  '/next': typeof AppNextRoute
   '/plans': typeof AppPlansRoute
   '/prompts': typeof AppPromptsRoute
   '/results': typeof AppResultsRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/companies': typeof AppCompaniesRoute
   '/contact': typeof AppContactRoute
   '/dashboard': typeof AppDashboardRoute
+  '/next': typeof AppNextRoute
   '/plans': typeof AppPlansRoute
   '/prompts': typeof AppPromptsRoute
   '/results': typeof AppResultsRoute
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/_app/companies': typeof AppCompaniesRoute
   '/_app/contact': typeof AppContactRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/next': typeof AppNextRoute
   '/_app/plans': typeof AppPlansRoute
   '/_app/prompts': typeof AppPromptsRoute
   '/_app/results': typeof AppResultsRoute
@@ -112,6 +121,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/contact'
     | '/dashboard'
+    | '/next'
     | '/plans'
     | '/prompts'
     | '/results'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/contact'
     | '/dashboard'
+    | '/next'
     | '/plans'
     | '/prompts'
     | '/results'
@@ -134,6 +145,7 @@ export interface FileRouteTypes {
     | '/_app/companies'
     | '/_app/contact'
     | '/_app/dashboard'
+    | '/_app/next'
     | '/_app/plans'
     | '/_app/prompts'
     | '/_app/results'
@@ -183,6 +195,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDashboardRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/next': {
+      id: '/_app/next'
+      path: '/next'
+      fullPath: '/next'
+      preLoaderRoute: typeof AppNextRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/plans': {
       id: '/_app/plans'
       path: '/plans'
@@ -225,6 +244,7 @@ interface AppRouteChildren {
   AppCompaniesRoute: typeof AppCompaniesRoute
   AppContactRoute: typeof AppContactRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppNextRoute: typeof AppNextRoute
   AppPlansRoute: typeof AppPlansRoute
   AppPromptsRoute: typeof AppPromptsRoute
   AppResultsRoute: typeof AppResultsRoute
@@ -237,6 +257,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCompaniesRoute: AppCompaniesRoute,
   AppContactRoute: AppContactRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppNextRoute: AppNextRoute,
   AppPlansRoute: AppPlansRoute,
   AppPromptsRoute: AppPromptsRoute,
   AppResultsRoute: AppResultsRoute,

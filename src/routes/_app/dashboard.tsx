@@ -5,6 +5,7 @@ import { VoiceChart } from "@/components/voice-chart";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { moments, personas, reading } from "@/data/market";
+import { chainCoverage, fieldSplit, movement } from "@/lib/field";
 import { sampleVoice } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 import { buildReport } from "@/lib/report";
@@ -25,6 +26,11 @@ function Dashboard() {
   const selected = pick === "all" ? null : (unitRuns.find((run) => run.id === pick) ?? unitRuns[0] ?? null);
   const picture = selected ?? (unitRuns[0] ? { ...unitRuns[0], rows: unitRuns.flatMap((run) => run.rows), name: "All runs" } : null);
   const report = picture ? buildReport(picture, unit.full) : null;
+  const latest = unitRuns[0];
+  const previous = unitRuns[1];
+  const split = latest ? fieldSplit(latest.rows) : null;
+  const moves = latest && previous ? movement(previous, latest).filter((row) => row.change !== "same").slice(0, 4) : [];
+  const cover = chainCoverage(prompts, latest?.rows ?? []);
   const chart = selected
     ? [{ engine: selected.model || "ChatGPT", share: voiceShare(selected.rows) }]
     : unitRuns.length
@@ -109,6 +115,50 @@ function Dashboard() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="mt-4 border border-line bg-card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="font-serif text-2xl">Decision against operate</h2>
+          <Link to="/next" className="text-sm font-semibold text-link">
+            Phase 2
+          </Link>
+        </div>
+        <p className="mt-1 text-sm text-muted">The latest run in this unit. A volume tool would average these. Do not.</p>
+        {split ? (
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <article className="border border-line bg-rail p-4">
+              <p className="text-xs font-semibold tracking-widest text-faint">DECISION</p>
+              <p className="mt-2 font-serif text-3xl">{split.decision.named}/{split.decision.n} named</p>
+              <p className="mt-1 text-sm text-muted">{split.decision.cited} owned URLs. Chosen once.</p>
+            </article>
+            <article className="border border-line bg-rail p-4">
+              <p className="text-xs font-semibold tracking-widest text-faint">OPERATE</p>
+              <p className="mt-2 font-serif text-3xl">{split.operate.named}/{split.operate.n} named</p>
+              <p className="mt-1 text-sm text-muted">{split.operate.cited} owned URLs. Asked often.</p>
+            </article>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm">No run in this unit yet.</p>
+        )}
+        <ol className="mt-4 grid gap-2 md:grid-cols-5">
+          {cover.map((step) => (
+            <li key={step.id} className={cn("border px-3 py-2 text-sm", step.bu === bu || bu === "all" ? "border-navy" : "border-line")}>
+              <p className="font-semibold text-navy">{step.unit}</p>
+              <p className="text-muted">{step.library ? `${step.asked}/${step.library} asked` : "—"}</p>
+            </li>
+          ))}
+        </ol>
+        {previous && (
+          <ul className="mt-4 space-y-2 text-sm">
+            {moves.map((row) => (
+              <li key={row.question}>
+                <span className="font-semibold text-navy">{row.change}.</span> {row.question}
+              </li>
+            ))}
+            {moves.length === 0 && <li className="text-muted">Nothing moved between the last two runs.</li>}
+          </ul>
+        )}
       </section>
 
       <section className="mt-4 border border-line bg-card p-5 md:p-6">

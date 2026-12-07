@@ -9,6 +9,7 @@ import {
   List,
   Mail,
   Menu,
+  Milestone,
   Play,
   Search,
   Settings,
@@ -28,6 +29,7 @@ const nav = [
   { to: "/prompts", label: "Prompts", icon: List },
   { to: "/runs", label: "Runs", icon: Play },
   { to: "/results", label: "Results", icon: ClipboardList },
+  { to: "/next", label: "Phase 2", icon: Milestone },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/plans", label: "Plans", icon: Layers },
 ] as const;
