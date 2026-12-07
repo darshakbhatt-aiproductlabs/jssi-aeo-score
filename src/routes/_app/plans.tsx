@@ -8,7 +8,7 @@ const plans = [
   {
     name: "Glance",
     state: "OpenAI key",
-    points: ["ChatGPT only, model chosen in Settings", "Up to 8 questions", "United States context", "Web search when OpenAI allows it", "Executive and detailed report"],
+    points: ["ChatGPT only, model chosen in Settings", "Every selected question, four at a time", "United States context", "Web search when OpenAI allows it", "Executive and detailed report"],
   },
   {
     name: "Pulse",

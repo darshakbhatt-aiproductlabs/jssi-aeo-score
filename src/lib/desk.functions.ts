@@ -22,8 +22,11 @@ export async function signDesk(email: string) {
 export async function readDesk(token: string | undefined | null) {
   if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [email, exp, sig] = parts;
+  if (parts.length < 3) return null;
+  const sig = parts.pop();
+  const exp = parts.pop();
+  const email = parts.join(".");
+  if (!sig || !exp || !email || !/^\d+$/.test(exp)) return null;
   const { timingSafeEqual } = await import("node:crypto");
   const expect = await sign(`${email}.${exp}`);
   const a = Buffer.from(sig);

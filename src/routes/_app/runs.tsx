@@ -7,7 +7,7 @@ import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { QuestionForm } from "@/components/question-form";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
-import { engines, estimateUsd, GLANCE_MAX, money, modelById, plans, type EngineId, type PlanId } from "@/lib/engines";
+import { engines, estimateUsd, GLANCE_BATCH, money, modelById, plans, type EngineId, type PlanId } from "@/lib/engines";
 import { runGlance } from "@/lib/run.functions";
 import { scoreAnswer } from "@/lib/score";
 import { emptyFilters, useApp, type SavedSetup } from "@/lib/store";
@@ -23,6 +23,8 @@ function RunsPage() {
   const { product, unit, bu, productId } = useFocus();
   const custom = useApp((s) => s.custom);
   const addRun = useApp((s) => s.addRun);
+  const appendRunRows = useApp((s) => s.appendRunRows);
+  const patchRun = useApp((s) => s.patchRun);
   const deskToken = useApp((s) => s.deskToken);
   const deskEmail = useApp((s) => s.deskEmail);
   const model = useApp((s) => s.model);
@@ -48,6 +50,7 @@ function RunsPage() {
   const [keys, setKeys] = useState<Record<EngineId, boolean> | null>(null);
   const [openFold, setOpenFold] = useState<"groups" | "filters" | "rivals" | "add" | "saved" | null>(null);
   const [inspect, setInspect] = useState<PromptRow | "run" | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
 
   const filters = composer.filters;
   const picked = composer.scope === scopeKey ? composer.picked : [];
@@ -99,9 +102,8 @@ function RunsPage() {
   }, [library, filters, bu]);
 
   const selected = picked.map((id) => library.find((row) => row.id === id)).filter((row): row is PromptRow => Boolean(row));
-  const sending = selected.slice(0, GLANCE_MAX);
-  const jobs = plan === "glance" ? sending.length : selected.length * (plans.find((p) => p.id === plan)?.engines.length ?? 1);
-  const cost = estimateUsd(plan === "glance" ? sending.length : jobs, model);
+  const jobs = plan === "glance" ? selected.length : selected.length * (plans.find((p) => p.id === plan)?.engines.length ?? 1);
+  const cost = estimateUsd(jobs, model);
   const chosenModel = modelById(model);
   const planEngines = engines.filter((engine) => engine.plans.includes(plan));
   const glanceReady = Boolean(keys?.openai && deskToken);
@@ -137,7 +139,7 @@ function RunsPage() {
       setError("Pulse needs OpenAI, Gemini and Grok. Dossier adds Perplexity and Claude. Only Glance can run.");
       return;
     }
-    const batch = rows.slice(0, GLANCE_MAX);
+    const batch = rows;
     if (!batch.length) {
       setError("Select at least one question.");
       return;
@@ -148,51 +150,64 @@ function RunsPage() {
     }
     const focus = productById(scope.productId);
     const focusUnit = scopeOf(scope.bu);
+    const id = `run-${Date.now()}`;
+    const rivals = rivalNames.map((r) => r.trim()).filter(Boolean);
     setBusy(true);
+    addRun({
+      id,
+      createdAt: new Date().toISOString(),
+      mode: "glance",
+      bu: scope.bu,
+      productId: scope.productId,
+      rivals,
+      live: true,
+      name: name.trim(),
+      model,
+      note: deskEmail ?? undefined,
+      expected: batch.length,
+      status: "running",
+      rows: [],
+    });
+    if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${model}, ${batch.length} questions`);
+    navigate({ to: "/results" });
     try {
-      const res = await runGlance({
-        data: {
-          prompts: batch.map((row) => ({ id: row.id, text: fill(row.text, rivalNames) })),
-          rivals: rivalNames.map((r) => r.trim()).filter(Boolean),
-          unit: `${focus.name} · ${focusUnit.full}`,
-          token: deskToken,
-          model,
-        },
-      });
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      for (let i = 0; i < batch.length; i += GLANCE_BATCH) {
+        const slice = batch.slice(i, i + GLANCE_BATCH);
+        const res = await runGlance({
+          data: {
+            prompts: slice.map((row) => ({ id: row.id, text: fill(row.text, rivalNames) })),
+            rivals,
+            unit: `${focus.name} · ${focusUnit.full}`,
+            token: deskToken,
+            model,
+          },
+        });
+        if (!res.ok) {
+          patchRun(id, { status: "error", error: res.error });
+          return;
+        }
+        appendRunRows(
+          id,
+          slice.map((row) => {
+            const answer = res.answers.find((item) => item.id === row.id)?.answer ?? "";
+            return {
+              promptId: row.id,
+              text: fill(row.text, rivalNames),
+              intent: row.intent,
+              weight: row.weight,
+              asr: row.asr,
+              engine: "ChatGPT",
+              answer,
+              live: true,
+              ...scoreAnswer(answer),
+            };
+          }),
+        );
+        patchRun(id, { model: res.model });
       }
-      addRun({
-        id: `run-${Date.now()}`,
-        createdAt: new Date().toISOString(),
-        mode: "glance",
-        bu: scope.bu,
-        productId: scope.productId,
-        rivals: rivalNames.map((r) => r.trim()).filter(Boolean),
-        live: true,
-        name: name.trim(),
-        model: res.model,
-        note: deskEmail ?? undefined,
-        rows: batch.map((row) => {
-          const answer = res.answers.find((item) => item.id === row.id)?.answer ?? "";
-          return {
-            promptId: row.id,
-            text: fill(row.text, rivalNames),
-            intent: row.intent,
-            weight: row.weight,
-            asr: row.asr,
-            engine: "ChatGPT",
-            answer,
-            live: true,
-            ...scoreAnswer(answer),
-          };
-        }),
-      });
-      if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${res.model}`);
-      navigate({ to: "/results" });
+      patchRun(id, { status: "done", error: undefined });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The run failed.");
+      patchRun(id, { status: "error", error: err instanceof Error ? err.message : "The run failed." });
     } finally {
       setBusy(false);
     }
@@ -389,9 +404,26 @@ function RunsPage() {
                     >
                       Run now
                     </button>
-                    <button className="text-sm text-danger" onClick={() => deleteSetup(setup.id)}>
-                      Remove
-                    </button>
+                    {dropId === setup.id ? (
+                      <>
+                        <button
+                          className="border border-danger px-3 py-1.5 text-sm font-semibold text-danger"
+                          onClick={() => {
+                            deleteSetup(setup.id);
+                            setDropId(null);
+                          }}
+                        >
+                          Confirm delete
+                        </button>
+                        <button className="border border-line px-3 py-1.5 text-sm" onClick={() => setDropId(null)}>
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button className="text-sm text-danger" onClick={() => setDropId(setup.id)}>
+                        Remove
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -441,12 +473,9 @@ function RunsPage() {
         <aside className="border border-line bg-card p-4">
           <h2 className="font-serif text-2xl">In this run</h2>
           <p className="mt-2 text-sm font-semibold text-navy">
-            {plan === "glance" ? sending.length : selected.length} questions · {planEngines.length} {planEngines.length === 1 ? "engine" : "engines"} = {plan === "glance" ? sending.length : jobs} jobs
+            {selected.length} questions · {planEngines.length} {planEngines.length === 1 ? "engine" : "engines"} = {jobs} jobs
           </p>
-          <p className="mt-1 text-sm text-muted">About {money(cost)}. {chosenModel.label} list price plus one web search per job. Not a bill.</p>
-          {selected.length > GLANCE_MAX && plan === "glance" && (
-            <p className="mt-2 text-sm text-brass">Glance sends the first {GLANCE_MAX}. Save keeps every selected question.</p>
-          )}
+          <p className="mt-1 text-sm text-muted">About {money(cost)}. {chosenModel.label} list price plus one web search per job. Sent {GLANCE_BATCH} at a time. Not a bill.</p>
           <ul className="mt-4 max-h-64 space-y-3 overflow-auto">
             {selected.map((row) => (
               <li key={row.id} className="border-b border-line pb-2">
@@ -485,8 +514,8 @@ function RunsPage() {
             Save run
           </button>
           {deskToken ? (
-            <button onClick={() => void execute(runName, sending, pickedRivals, plan)} disabled={busy || !glanceReady || plan !== "glance"} className="mt-2 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
-              {busy ? "Running Glance…" : `Run now · ${money(estimateUsd(sending.length, model))}`}
+            <button onClick={() => void execute(runName, selected, pickedRivals, plan)} disabled={busy || !glanceReady || plan !== "glance"} className="mt-2 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
+              {busy ? "Running Glance…" : `Run now · ${money(estimateUsd(selected.length, model))}`}
             </button>
           ) : (
             <Link to="/settings" className="mt-2 block bg-cta px-4 py-3 text-center text-sm font-semibold text-navy">

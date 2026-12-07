@@ -1,15 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { readDesk } from "@/lib/desk.functions";
-import { DEFAULT_MODEL, GLANCE_MAX, modelById } from "@/lib/engines";
+import { DEFAULT_MODEL, GLANCE_BATCH, modelById } from "@/lib/engines";
 
 type Ask = { id: string; text: string };
 
 export const runGlance = createServerFn({ method: "POST" })
   .validator((input: { prompts: Ask[]; rivals: string[]; unit: string; token?: string; model?: string }) => {
     if (!input?.prompts?.length) throw new Error("Pick at least one question.");
-    if (input.prompts.length > GLANCE_MAX) throw new Error(`A Glance runs up to ${GLANCE_MAX} questions.`);
+    if (input.prompts.length > GLANCE_BATCH) throw new Error(`Send at most ${GLANCE_BATCH} questions in one batch.`);
     return {
-      prompts: input.prompts.slice(0, GLANCE_MAX).map((p) => ({ id: String(p.id), text: String(p.text).slice(0, 500) })),
+      prompts: input.prompts.slice(0, GLANCE_BATCH).map((p) => ({ id: String(p.id), text: String(p.text).slice(0, 500) })),
       rivals: (input.rivals ?? []).slice(0, 8).map((r) => String(r).slice(0, 80)),
       unit: String(input.unit ?? "").slice(0, 120),
       token: String(input.token ?? ""),

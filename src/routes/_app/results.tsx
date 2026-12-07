@@ -52,6 +52,7 @@ function ResultsPage() {
                   <th className="px-4 py-3 font-semibold">Type</th>
                   <th className="px-4 py-3 font-semibold">Plan</th>
                   <th className="px-4 py-3 font-semibold">Engine</th>
+                  <th className="px-4 py-3 font-semibold">Done</th>
                   <th className="px-4 py-3 font-semibold">When</th>
                 </tr>
               </thead>
@@ -66,6 +67,7 @@ function ResultsPage() {
                     <td className="px-4 py-3">{scopeOf(run.bu).label}</td>
                     <td className="px-4 py-3 capitalize">{run.mode}</td>
                     <td className="px-4 py-3">{run.model || run.rows[0]?.engine || "ChatGPT"}</td>
+                    <td className="px-4 py-3">{run.rows.length}/{run.expected ?? run.rows.length}</td>
                     <td className="px-4 py-3 text-muted">
                       {new Date(run.createdAt).toLocaleString("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
                     </td>
@@ -121,6 +123,29 @@ function ResultsPage() {
   );
 }
 
+function Progress({ run }: { run: Analysis }) {
+  const total = run.expected ?? run.rows.length;
+  const done = run.rows.length;
+  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const label =
+    run.status === "running"
+      ? `Running ${done} of ${total}`
+      : run.status === "error"
+        ? run.error || "This run stopped."
+        : `${done} of ${total} complete`;
+  return (
+    <div>
+      <div className="flex items-center justify-between text-sm">
+        <span className={run.status === "error" ? "text-danger" : "text-navy"}>{label}</span>
+        <span className="text-muted">{pct}%</span>
+      </div>
+      <div className="mt-2 h-2 bg-chip">
+        <div className="h-2 bg-navy" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
 function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: Tab) => void }) {
   const brief = briefFor(run.bu, run.rows);
   const sources = run.rows.flatMap((r) => r.sources.map((url) => ({ url, prompt: r.text })));
@@ -134,7 +159,8 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
 
   return (
     <section className="mt-6">
-      <div className="flex flex-wrap gap-2 border-b border-line">
+      <Progress run={run} />
+      <div className="mt-4 flex flex-wrap gap-2 border-b border-line">
         {tabs.map((t) => (
           <button
             key={t.id}

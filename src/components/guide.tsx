@@ -178,7 +178,7 @@ function pageBody(path: string, product: string) {
   if (path.startsWith("/runs")) {
     return [
       "Groups and Filters are closed until you open them. The selection, the rivals, and the run name stay if you leave this page.",
-      "Save run keeps the set and sends nothing. Run now sends a Glance, up to 8 questions, after the desk is unlocked.",
+      "Save run keeps the set and sends nothing. Run now sends every selected question, four at a time, after the desk is unlocked. Results shows how far the run has got.",
     ];
   }
   if (path.startsWith("/results")) {

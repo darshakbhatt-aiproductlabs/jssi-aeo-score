@@ -51,4 +51,4 @@ export function money(usd: number) {
   return usd < 0.01 ? "< $0.01" : `$${usd.toFixed(2)}`;
 }
 
-export const GLANCE_MAX = 8;
+export const GLANCE_BATCH = 4;

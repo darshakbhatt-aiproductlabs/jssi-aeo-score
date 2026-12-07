@@ -99,6 +99,9 @@ export type Analysis = {
   name?: string;
   model?: string;
   note?: string;
+  expected?: number;
+  status?: "running" | "done" | "error";
+  error?: string;
   rows: AnswerRow[];
 };
 
@@ -125,6 +128,8 @@ type State = {
   setGuide: (topic: GuideTopic | null) => void;
   setCollapsed: (v: boolean) => void;
   addRun: (run: Analysis) => void;
+  appendRunRows: (id: string, rows: AnswerRow[]) => void;
+  patchRun: (id: string, partial: Partial<Analysis>) => void;
   saveSetup: (setup: SavedSetup) => void;
   deleteSetup: (id: string) => void;
   patchComposer: (partial: Partial<Composer>) => void;
@@ -173,6 +178,18 @@ export const useApp = create<State>((set, get) => ({
   setCollapsed: (collapsed) => set({ collapsed }),
   addRun: (run) => {
     set({ runs: [run, ...get().runs].slice(0, 24), openRunId: run.id });
+    persist(get());
+  },
+  appendRunRows: (id, rows) => {
+    set({
+      runs: get().runs.map((run) => (run.id === id ? { ...run, rows: [...run.rows, ...rows] } : run)),
+    });
+    persist(get());
+  },
+  patchRun: (id, partial) => {
+    set({
+      runs: get().runs.map((run) => (run.id === id ? { ...run, ...partial } : run)),
+    });
     persist(get());
   },
   saveSetup: (setup) => {
@@ -256,7 +273,11 @@ export const useApp = create<State>((set, get) => ({
         set({
           productId,
           bu,
-          runs: saved.runs ?? [],
+          runs: (saved.runs ?? []).map((run) =>
+            run.status === "running"
+              ? { ...run, status: "error" as const, error: "This run stopped before it finished. Start it again." }
+              : run,
+          ),
           setups: saved.setups ?? [],
           composer: {
             ...emptyComposer,
