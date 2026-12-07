@@ -1,0 +1,127 @@
+import { useId, useState } from "react";
+import { activeUnits, type Bu, type Scope } from "@/data/bus";
+import type { Intent, PromptRow } from "@/data/prompts";
+import { useApp } from "@/lib/store";
+
+export const questionIntents: Intent[] = ["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"];
+
+const weights = [
+  ["4", "4× compare"],
+  ["3", "3× shortlist"],
+  ["2", "2× trust or process"],
+  ["1", "1× cost"],
+] as const;
+
+export function QuestionForm({ bu, onAdded }: { bu: Scope; onAdded?: (row: PromptRow) => void }) {
+  const addCustom = useApp((s) => s.addCustom);
+  const [text, setText] = useState("");
+  const [intent, setIntent] = useState("");
+  const [weight, setWeight] = useState("");
+  const [spoken, setSpoken] = useState("");
+  const [unitPick, setUnitPick] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const spokenName = useId();
+
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const problems: string[] = [];
+        const unit = bu === "all" ? unitPick : bu;
+        if (text.trim().length < 8) problems.push("Write the question in full.");
+        if (!questionIntents.includes(intent as Intent)) problems.push("Choose an intent.");
+        if (!weights.some(([value]) => value === weight)) problems.push("Choose a weight.");
+        if (spoken !== "yes" && spoken !== "no") problems.push("Say whether this is a spoken typo.");
+        if (!unit || unit === "advisory" || !activeUnits.some((item) => item.id === unit)) problems.push("Choose a live business unit.");
+        if (problems.length) {
+          setDone("");
+          setError(problems.join(" "));
+          return;
+        }
+        const row: PromptRow = {
+          id: `c-${Date.now()}`,
+          bu: unit as Bu,
+          intent: intent as Intent,
+          weight: Number(weight),
+          asr: spoken === "yes",
+          text: text.trim(),
+        };
+        addCustom(row);
+        onAdded?.(row);
+        setText("");
+        setIntent("");
+        setWeight("");
+        setSpoken("");
+        setError("");
+        setDone("Added to the library and available in every tab.");
+      }}
+    >
+      <label className="block text-sm">
+        Question
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          required
+          placeholder="Ask it the way a US buyer would"
+          className="mt-1 w-full border border-line bg-paper px-3 py-2"
+        />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm">
+          Intent
+          <select value={intent} onChange={(e) => setIntent(e.target.value)} required className="mt-1 w-full border border-line bg-paper px-3 py-2">
+            <option value="">Choose intent</option>
+            {questionIntents.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm">
+          Weight
+          <select value={weight} onChange={(e) => setWeight(e.target.value)} required className="mt-1 w-full border border-line bg-paper px-3 py-2">
+            <option value="">Choose weight</option>
+            {weights.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset className="text-sm">
+          <legend>Spoken typo</legend>
+          <label className="mr-4 mt-1 inline-flex items-center gap-2">
+            <input type="radio" name={spokenName} checked={spoken === "no"} onChange={() => setSpoken("no")} />
+            Clean wording
+          </label>
+          <label className="inline-flex items-center gap-2">
+            <input type="radio" name={spokenName} checked={spoken === "yes"} onChange={() => setSpoken("yes")} />
+            ASR typo
+          </label>
+        </fieldset>
+        {bu === "all" ? (
+          <label className="block text-sm">
+            Business unit
+            <select value={unitPick} onChange={(e) => setUnitPick(e.target.value)} required className="mt-1 w-full border border-line bg-paper px-3 py-2">
+              <option value="">Choose unit</option>
+              {activeUnits.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <p className="self-end text-sm text-muted">Unit: {bu.toUpperCase()}</p>
+        )}
+      </div>
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {done && <p className="text-sm text-pine-ink">{done}</p>}
+      <button className="w-fit bg-cta px-4 py-2 text-sm font-semibold text-navy">Add question</button>
+    </form>
+  );
+}

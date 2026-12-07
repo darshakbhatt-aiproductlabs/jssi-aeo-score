@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import type { Scope } from "@/data/bus";
-import type { PromptRow } from "@/data/prompts";
-import { DEFAULT_MODEL, modelById } from "@/lib/engines";
+import type { Bu, Scope } from "@/data/bus";
+import type { Intent, PromptRow } from "@/data/prompts";
+import { DEFAULT_MODEL, modelById, type PlanId } from "@/lib/engines";
 import type { Score } from "@/lib/score";
 
 export const DESK_ADMIN = "darshakbhatt94@gmail.com";
@@ -37,6 +37,55 @@ export type AnswerRow = {
   live: boolean;
 } & Score;
 
+export type RunFilters = {
+  group: string;
+  source: "all" | "pack" | "custom";
+  intent: "all" | Intent;
+  voice: "all" | "clean" | "asr";
+  rivalFilter: "any" | "yes" | "no";
+  unitFilter: "all" | Bu;
+  weight: string;
+};
+
+export type Composer = {
+  scope: string;
+  picked: string[];
+  rivals: string[];
+  name: string;
+  plan: PlanId;
+  filters: RunFilters;
+};
+
+export type SavedSetup = {
+  id: string;
+  name: string;
+  createdAt: string;
+  bu: Scope;
+  productId: string;
+  promptIds: string[];
+  rivals: string[];
+  plan: PlanId;
+};
+
+export const emptyFilters: RunFilters = {
+  group: "all",
+  source: "all",
+  intent: "all",
+  voice: "all",
+  rivalFilter: "any",
+  unitFilter: "all",
+  weight: "any",
+};
+
+const emptyComposer: Composer = {
+  scope: "",
+  picked: [],
+  rivals: [],
+  name: "",
+  plan: "glance",
+  filters: emptyFilters,
+};
+
 export type Analysis = {
   id: string;
   createdAt: string;
@@ -57,6 +106,8 @@ type State = {
   railOpen: boolean;
   collapsed: boolean;
   runs: Analysis[];
+  setups: SavedSetup[];
+  composer: Composer;
   custom: PromptRow[];
   openRunId: string | null;
   deskToken: string | null;
@@ -70,6 +121,9 @@ type State = {
   setRail: (open: boolean) => void;
   setCollapsed: (v: boolean) => void;
   addRun: (run: Analysis) => void;
+  saveSetup: (setup: SavedSetup) => void;
+  deleteSetup: (id: string) => void;
+  patchComposer: (partial: Partial<Composer>) => void;
   addCustom: (row: PromptRow) => void;
   addMany: (rows: PromptRow[]) => void;
   setOpenRun: (id: string | null) => void;
@@ -91,6 +145,8 @@ export const useApp = create<State>((set, get) => ({
   railOpen: false,
   collapsed: false,
   runs: [],
+  setups: [],
+  composer: emptyComposer,
   custom: [],
   openRunId: null,
   deskToken: null,
@@ -111,6 +167,25 @@ export const useApp = create<State>((set, get) => ({
   setCollapsed: (collapsed) => set({ collapsed }),
   addRun: (run) => {
     set({ runs: [run, ...get().runs].slice(0, 24), openRunId: run.id });
+    persist(get());
+  },
+  saveSetup: (setup) => {
+    set({ setups: [setup, ...get().setups.filter((item) => item.id !== setup.id)].slice(0, 40) });
+    persist(get());
+  },
+  deleteSetup: (id) => {
+    set({ setups: get().setups.filter((item) => item.id !== id) });
+    persist(get());
+  },
+  patchComposer: (partial) => {
+    const current = get().composer;
+    set({
+      composer: {
+        ...current,
+        ...partial,
+        filters: partial.filters ? { ...current.filters, ...partial.filters } : current.filters,
+      },
+    });
     persist(get());
   },
   addCustom: (row) => {
@@ -176,6 +251,12 @@ export const useApp = create<State>((set, get) => ({
           productId,
           bu,
           runs: saved.runs ?? [],
+          setups: saved.setups ?? [],
+          composer: {
+            ...emptyComposer,
+            ...(saved.composer ?? {}),
+            filters: { ...emptyFilters, ...(saved.composer?.filters ?? {}) },
+          },
           custom: saved.custom ?? [],
           model: modelById(saved.model ?? DEFAULT_MODEL).id,
           people: saved.people?.length ? saved.people : seedPeople,
@@ -201,6 +282,8 @@ function persist(state: State) {
       productId: state.productId,
       bu: state.bu,
       runs: state.runs,
+      setups: state.setups,
+      composer: state.composer,
       custom: state.custom,
       model: state.model,
       people: state.people,

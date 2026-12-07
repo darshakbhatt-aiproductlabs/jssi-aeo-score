@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { activeUnits, type Bu } from "@/data/bus";
+import type { Bu } from "@/data/bus";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
+import { QuestionForm } from "@/components/question-form";
 import { useFocus } from "@/components/shell";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -19,10 +20,7 @@ function PromptsPage() {
   const [asr, setAsr] = useState<"All" | "ASR" | "Clean">("All");
   const [q, setQ] = useState("");
   const custom = useApp((s) => s.custom);
-  const addCustom = useApp((s) => s.addCustom);
   const addMany = useApp((s) => s.addMany);
-  const [draft, setDraft] = useState("");
-  const [unitPick, setUnitPick] = useState<Bu>("hcm");
   const [uploadNote, setUploadNote] = useState("");
 
   const rows = useMemo(() => {
@@ -43,37 +41,13 @@ function PromptsPage() {
         {base.length} questions for {product.name}. Custom rows sit at the top. Download the template, fill it, and upload the same file. {"{RIVALS}"} is filled from the rivals you edit on Runs. ASR rows are the way the question sounds when it is spoken. Advisory is retired and is not accepted.
       </p>
 
-      <form
-        className="mt-6 flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 md:flex-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const text = draft.trim();
-          if (text.length < 8) return;
-          addCustom({ id: `c-${Date.now()}`, bu: bu === "all" ? unitPick : bu, intent: "Compare", weight: 4, asr: false, text });
-          setDraft("");
-        }}
-      >
-        {bu === "all" && (
-          <select
-            value={unitPick}
-            onChange={(e) => setUnitPick(e.target.value as Bu)}
-            className="border border-line bg-paper px-3 py-2 text-sm"
-          >
-            {activeUnits.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        )}
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Add a question for ${unit.full}`}
-          className="flex-1 rounded-lg border border-line bg-paper px-3 py-2 text-sm"
-        />
-        <button className="bg-cta px-4 py-2 text-sm font-semibold text-navy">Add to pack</button>
-      </form>
+      <div className="mt-6 border border-line bg-card p-4">
+        <h2 className="font-serif text-2xl">Add a question</h2>
+        <p className="mt-1 text-sm text-muted">Every field is required. A missing intent, weight, unit, or spoken choice is rejected.</p>
+        <div className="mt-3">
+          <QuestionForm bu={bu} />
+        </div>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border border-line bg-card p-4">
         <button type="button" onClick={downloadTemplate} className="border border-line bg-paper px-3 py-2 text-sm font-semibold">
