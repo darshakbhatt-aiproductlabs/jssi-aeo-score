@@ -1,0 +1,64 @@
+@import url("https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #ffffff;
+  --color-rail: #f7f8fa;
+  --color-ink: #353d47;
+  --color-navy: #162852;
+  --color-muted: #6b7785;
+  --color-faint: #6b7785;
+  --color-line: #e1e5ea;
+  --color-card: #ffffff;
+  --color-pine: #162852;
+  --color-pine-ink: #ffffff;
+  --color-pine-soft: #e2e7ef;
+  --color-chip: #f2f5f9;
+  --color-brass: #b7791f;
+  --color-danger: #b4322b;
+  --color-link: #4e84b5;
+  --color-cta: #f8971d;
+  --color-success: #2e7d5b;
+  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html,
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-serif {
+    color: var(--color-navy);
+    font-family: var(--font-sans);
+  }
+}
+
+.rounded-full,
+.shadow-sm,
+.shadow,
+.shadow-xl {
+  border-radius: 0;
+  box-shadow: none;
+}

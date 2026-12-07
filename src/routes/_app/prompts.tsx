@@ -1,0 +1,245 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { activeUnits, type Bu } from "@/data/bus";
+import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
+import { useFocus } from "@/components/shell";
+import { useApp } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_app/prompts")({
+  component: PromptsPage,
+});
+
+const intents: Array<Intent | "All"> = ["All", "Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"];
+
+function PromptsPage() {
+  const { product, unit, bu } = useFocus();
+  const base = promptsFor(bu, product.id);
+  const [intent, setIntent] = useState<Intent | "All">("All");
+  const [asr, setAsr] = useState<"All" | "ASR" | "Clean">("All");
+  const [q, setQ] = useState("");
+  const custom = useApp((s) => s.custom);
+  const addCustom = useApp((s) => s.addCustom);
+  const addMany = useApp((s) => s.addMany);
+  const [draft, setDraft] = useState("");
+  const [unitPick, setUnitPick] = useState<Bu>("hcm");
+  const [uploadNote, setUploadNote] = useState("");
+
+  const rows = useMemo(() => {
+    return [...custom.filter((c) => (bu === "all" ? c.bu !== "advisory" : c.bu === bu)), ...base].filter((p) => {
+      if (intent !== "All" && p.intent !== intent) return false;
+      if (asr === "ASR" && !p.asr) return false;
+      if (asr === "Clean" && p.asr) return false;
+      if (q.trim() && !p.text.toLowerCase().includes(q.trim().toLowerCase())) return false;
+      return true;
+    });
+  }, [base, custom, bu, intent, asr, q]);
+
+  return (
+    <div>
+      <p className="text-xs font-semibold tracking-[0.18em] text-muted">PROMPT PACK · {unit.full.toUpperCase()}</p>
+      <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight">Prompts</h1>
+      <p className="mt-3 max-w-2xl leading-relaxed">
+        {base.length} questions for {product.name}. Custom rows sit at the top. Download the template, fill it, and upload the same file. {"{RIVALS}"} is filled from the rivals you edit on Runs. ASR rows are the way the question sounds when it is spoken. Advisory is retired and is not accepted.
+      </p>
+
+      <form
+        className="mt-6 flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 md:flex-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const text = draft.trim();
+          if (text.length < 8) return;
+          addCustom({ id: `c-${Date.now()}`, bu: bu === "all" ? unitPick : bu, intent: "Compare", weight: 4, asr: false, text });
+          setDraft("");
+        }}
+      >
+        {bu === "all" && (
+          <select
+            value={unitPick}
+            onChange={(e) => setUnitPick(e.target.value as Bu)}
+            className="border border-line bg-paper px-3 py-2 text-sm"
+          >
+            {activeUnits.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={`Add a question for ${unit.full}`}
+          className="flex-1 rounded-lg border border-line bg-paper px-3 py-2 text-sm"
+        />
+        <button className="bg-cta px-4 py-2 text-sm font-semibold text-navy">Add to pack</button>
+      </form>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 border border-line bg-card p-4">
+        <button type="button" onClick={downloadTemplate} className="border border-line bg-paper px-3 py-2 text-sm font-semibold">
+          Download template
+        </button>
+        <label className="border border-line bg-paper px-3 py-2 text-sm font-semibold">
+          Upload template
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              const parsed = parsePromptCsv(await file.text());
+              if (!parsed.rows.length) {
+                setUploadNote(parsed.note || "No usable rows. Use the template columns: bu, intent, weight, asr, text.");
+                return;
+              }
+              addMany(parsed.rows);
+              setUploadNote(parsed.note || `Added ${parsed.rows.length} questions.`);
+            }}
+          />
+        </label>
+        {uploadNote && <p className="text-sm text-muted">{uploadNote}</p>}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Filter wording"
+          className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm md:w-56"
+        />
+        {intents.map((item) => (
+          <button
+            key={item}
+            onClick={() => setIntent(item)}
+            className={cn("rounded-full px-3 py-1.5 text-sm", intent === item ? "bg-pine text-pine-ink" : "bg-chip")}
+          >
+            {item}
+          </button>
+        ))}
+        {(["All", "Clean", "ASR"] as const).map((item) => (
+          <button
+            key={item}
+            onClick={() => setAsr(item)}
+            className={cn("rounded-full px-3 py-1.5 text-sm", asr === item ? "bg-pine text-pine-ink" : "bg-chip")}
+          >
+            {item === "ASR" ? "ASR typos" : item}
+          </button>
+        ))}
+      </div>
+
+      <p className="mt-4 text-sm text-muted">Showing {rows.length}</p>
+      <div className="mt-2 overflow-hidden rounded-2xl border border-line bg-card">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-rail text-xs tracking-wide text-faint">
+            <tr>
+              <th className="px-4 py-3 font-semibold">ID</th>
+              <th className="px-4 py-3 font-semibold">Intent</th>
+              <th className="px-4 py-3 font-semibold">Wt</th>
+              <th className="px-4 py-3 font-semibold">Unit</th>
+              <th className="px-4 py-3 font-semibold">Prompt</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.id} className="border-t border-line align-top">
+                <td className="px-4 py-3 text-faint">{p.id}</td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  {p.intent}
+                  {p.asr && <span className="ml-2 rounded-full bg-chip px-2 py-0.5 text-xs text-brass">ASR</span>}
+                </td>
+                <td className="px-4 py-3">{p.weight}×</td>
+                <td className="px-4 py-3 uppercase">{p.bu}</td>
+                <td className="px-4 py-3">{p.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+const TEMPLATE = `bu,intent,weight,asr,text
+hcm,Compare,4,false,"GE OnPoint vs JSSI for a Challenger 650 in the US"
+parts,AOG,2,true,"loaner enjine during overhaul"
+mts,Compare,4,false,"Traxxall vs CAMP for a corporate flight department"
+capital,Best of,3,false,"Best lender for a used midsize business jet in the United States"
+conklin,Cost,1,false,"Operating cost of a Challenger 350 per hour in the US"
+`;
+
+const INTENT_SET = new Set(["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"]);
+const BU_SET = new Set(["hcm", "parts", "mts", "capital", "conklin"]);
+
+function downloadTemplate() {
+  const blob = new Blob([TEMPLATE], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "jssi-prompt-template.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function parsePromptCsv(text: string): { rows: PromptRow[]; note: string } {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return { rows: [], note: "The file needs a header and at least one row." };
+  const header = splitCsv(lines[0]).map((h) => h.trim().toLowerCase());
+  const col = (name: string) => header.indexOf(name);
+  if (col("text") < 0 || col("bu") < 0) return { rows: [], note: "Header must include bu and text. Download the template." };
+  const rows: PromptRow[] = [];
+  let skipped = 0;
+  let retired = 0;
+  lines.slice(1).forEach((line, i) => {
+    const cells = splitCsv(line);
+    const bu = (cells[col("bu")] ?? "").trim().toLowerCase();
+    const text = (cells[col("text")] ?? "").trim();
+    if (bu === "advisory") {
+      retired += 1;
+      return;
+    }
+    if (!BU_SET.has(bu) || text.length < 8) {
+      skipped += 1;
+      return;
+    }
+    const intentRaw = col("intent") >= 0 ? cells[col("intent")]?.trim() : "Compare";
+    const intent = INTENT_SET.has(intentRaw) ? (intentRaw as Intent) : "Compare";
+    const weight = Math.min(4, Math.max(1, Number(col("weight") >= 0 ? cells[col("weight")] : 2) || 2));
+    const asrRaw = (col("asr") >= 0 ? cells[col("asr")] : "").trim().toLowerCase();
+    rows.push({
+      id: `c-${Date.now()}-${i}`,
+      bu: bu as Bu,
+      intent,
+      weight,
+      asr: asrRaw === "true" || asrRaw === "yes" || asrRaw === "1",
+      text,
+    });
+  });
+  const bits = [`Added ${rows.length}.`];
+  if (retired) bits.push(`${retired} advisory rows skipped. Advisory is retired.`);
+  if (skipped) bits.push(`${skipped} rows skipped.`);
+  return { rows, note: bits.join(" ") };
+}
+
+function splitCsv(line: string) {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
