@@ -5,7 +5,7 @@ import { useFocus } from "@/components/shell";
 import { promptsFor } from "@/data/prompts";
 import { chainCoverage, fieldSplit, movement } from "@/lib/field";
 import { buildReport } from "@/lib/report";
-import { probeAccess } from "@/lib/site.functions";
+import { probeAccess, probePages } from "@/lib/site.functions";
 import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/_app/next")({
@@ -48,10 +48,10 @@ const later: { feature: string; from: string; service: string; why: string }[] =
     why: "Movement between two runs already works on this machine. A week-over-week line for the whole team needs a store that is not local.",
   },
   {
-    feature: "Open the cited page and check the sentence is on it",
+    feature: "Open a rival page and read why it won",
     from: "Athena Citation Engine and Oracle",
-    service: "No new vendor. A fetch of the jetsupport.com URL the model cited, plus the page we say we published. Needs the pages to exist at stable URLs.",
-    why: "The desk reads the answer it was given. It does not open the page. A long answer can still be wrong, and a page we think we published may not say the sentence.",
+    service: "No new vendor for our own domain. That check is already on this page. Reading the rival page that outranked us is a fetch of someone else’s site, and it needs a decision that we are allowed to store that copy.",
+    why: "The desk now says whether the jetsupport.com address exists and whether the required sentence is on it. It still does not open the host that beat you.",
   },
   {
     feature: "Which cited domains we could earn a mention on",
@@ -67,6 +67,14 @@ const later: { feature: string; from: string; service: string; why: string }[] =
   },
 ];
 
+function pageLine(proof: Record<string, { live: boolean; says: boolean; status: number }> | "checking", url: string, wantSentence: boolean) {
+  if (proof === "checking") return "Checking jetsupport.com.";
+  const row = proof[url];
+  if (!row || !row.live) return `No page here${row?.status ? ` (${row.status})` : ""}. Publishing is still the job.`;
+  if (!wantSentence) return "This page answered. The model used it.";
+  return row.says ? "The page is live and the required sentence is on it." : "The page is live. The required sentence is not on it.";
+}
+
 function NextPage() {
   const { unit, bu, product } = useFocus();
   const runs = useApp((s) => s.runs);
@@ -79,8 +87,12 @@ function NextPage() {
   const split = latest ? fieldSplit(latest.rows) : null;
   const moves = latest && previous ? movement(previous, latest).filter((row) => row.change !== "same") : [];
   const cover = chainCoverage(promptsFor(bu, product.id), latest?.rows ?? []);
-  const plays = latest ? buildReport(latest, unit.full).plays.slice(0, 6) : [];
+  const report = latest ? buildReport(latest, unit.full) : null;
+  const plays = report?.plays.slice(0, 6) ?? [];
+  const cited = report?.ownedUrls.slice(0, 4) ?? [];
+  const proofKey = [...plays.map((play) => play.url), ...cited.map((item) => item.url)].join("|");
   const [access, setAccess] = useState<Awaited<ReturnType<typeof probeAccess>> | "checking" | "failed">("checking");
+  const [proof, setProof] = useState<Record<string, { live: boolean; says: boolean; status: number }> | "checking">("checking");
 
   useEffect(() => {
     let live = true;
@@ -95,6 +107,32 @@ function NextPage() {
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!proofKey) {
+      setProof({});
+      return;
+    }
+    let live = true;
+    setProof("checking");
+    const pages = [
+      ...plays.map((play) => ({ url: play.url, needle: play.needle })),
+      ...cited.map((item) => ({ url: item.url, needle: "" })),
+    ];
+    probePages({ data: { pages } })
+      .then((res) => {
+        if (!live) return;
+        const next: Record<string, { live: boolean; says: boolean; status: number }> = {};
+        for (const row of res.checks) next[row.url] = { live: row.live, says: row.says, status: row.status };
+        setProof(next);
+      })
+      .catch(() => {
+        if (live) setProof({});
+      });
+    return () => {
+      live = false;
+    };
+  }, [proofKey]);
 
   return (
     <div>
@@ -199,10 +237,26 @@ function NextPage() {
                   </select>
                 </div>
                 <p className="mt-1 text-muted">{play.reason}</p>
+                <p className="mt-1 break-all text-link">{play.url}</p>
+                <p className="mt-1">{pageLine(proof, play.url, true)}</p>
               </li>
             );
           })}
         </ul>
+        {cited.length > 0 && (
+          <div className="mt-4">
+            <p className="text-sm font-semibold text-navy">Pages the model already cited</p>
+            <ul className="mt-2 space-y-2 text-sm">
+              {cited.map((item) => (
+                <li key={item.url}>
+                  <span className="break-all text-link">{item.url}</span>
+                  <span className="mt-0.5 block text-muted">{item.question}</span>
+                  <span className="block">{pageLine(proof, item.url, false)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {latest && (
           <Link to="/results" onClick={() => setOpenRun(latest.id)} className="mt-3 inline-block text-sm font-semibold text-link">
             Open the full result

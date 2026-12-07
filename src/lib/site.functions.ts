@@ -27,6 +27,36 @@ export const probeAccess = createServerFn({ method: "GET" }).handler(async () =>
   };
 });
 
+export const probePages = createServerFn({ method: "POST" })
+  .validator((input: { pages?: { url?: string; needle?: string }[] }) => {
+    const pages = (input.pages ?? [])
+      .slice(0, 8)
+      .map((page) => ({ url: String(page.url ?? ""), needle: String(page.needle ?? "").slice(0, 90) }))
+      .filter((page) => allowed(page.url));
+    return { pages };
+  })
+  .handler(async ({ data }) => {
+    const checks = await Promise.all(
+      data.pages.map(async (page) => {
+        const hit = await lookup(page.url);
+        if (!hit.ok) return { url: page.url, status: hit.status, live: false, says: false };
+        const text = (await readText(page.url)).toLowerCase();
+        const needle = page.needle.toLowerCase();
+        return { url: page.url, status: hit.status, live: true, says: needle.length > 20 && text.includes(needle) };
+      }),
+    );
+    return { checks };
+  });
+
+function allowed(url: string) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host === "jetsupport.com";
+  } catch {
+    return false;
+  }
+}
+
 async function lookup(url: string) {
   try {
     const res = await fetch(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(8000) });

@@ -48,6 +48,8 @@ export type Play = {
   sources: { host: string; kind: string; url: string; rank: number }[];
   yourRank: number | null;
   ahead: { host: string; kind: string; rank: number }[];
+  url: string;
+  needle: string;
 };
 
 export type Report = {
@@ -415,6 +417,8 @@ function buildPlays(rows: AnswerRow[], claims: Intel["claims"]): Play[] {
       sources,
       yourRank,
       ahead: ahead.map((seat) => ({ host: seat.host, kind: seat.kind, rank: seat.rank })),
+      url: `https://jetsupport.com/answers/${slug(row.text)}`,
+      needle: mustSay(row).slice(0, 90),
     });
   }
   return plays.sort((a, b) => b.weight - a.weight || b.ahead.length - a.ahead.length);
