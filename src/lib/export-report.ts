@@ -99,7 +99,7 @@ function plain(report: Report) {
     ...report.intel.jobs.filter((job) => job.result !== "empty").map((job) => `${job.label} · ${job.result} · ${job.why}`),
     "",
     "Claims",
-    ...report.intel.claims.filter((claim) => claim.verdict !== "held").map((claim) => `${claim.verdict}: ${claim.note}`),
+    ...report.intel.claims.filter((claim) => claim.verdict !== "exclusive").map((claim) => `${claim.verdict}: ${claim.note}`),
     "",
     "Hosts the model trusted",
     ...report.intel.trusted.map((host) => `${host.host} · ${host.role} · ${host.count}. ${host.matters}`),

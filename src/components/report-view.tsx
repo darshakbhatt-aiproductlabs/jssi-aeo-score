@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from 
 import { buildReport, type Report } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { probeSite } from "@/lib/site.functions";
+import { TRUTH } from "@/lib/intelligence";
 import type { Analysis } from "@/lib/store";
 
 export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; mode: "executive" | "detailed" }) {
@@ -65,7 +66,8 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       <section className="bg-card p-5">
         <p className="text-xs font-semibold tracking-[0.18em] text-muted">HOW THIS IS READ</p>
         <h2 className="mt-2 font-serif text-3xl">
-          {report.intel.jobsWon} of {report.intel.jobs.filter((job) => job.result !== "empty").length || 0} buyer jobs won
+          {report.intel.jobsHeld} of {report.intel.jobs.filter((job) => job.result !== "empty").length || 0} buyer jobs held
+          {report.intel.jobsWon > 0 ? `, ${report.intel.jobsWon} of them exclusive` : ""}
           {report.intel.wrong > 0 ? `. ${report.intel.wrong} claim${report.intel.wrong === 1 ? "" : "s"} contradict the truth card.` : "."}
         </h2>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{report.intel.method}</p>
@@ -74,7 +76,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
             <article key={job.id} className="border border-line bg-rail p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-serif text-xl">{job.label}</h3>
-                <span className={job.result === "win" ? "text-success" : job.result === "loss" ? "text-danger" : "text-brass"}>{job.result}</span>
+                <span className={job.result === "win" ? "text-success" : job.result === "shared" ? "text-link" : job.result === "loss" ? "text-danger" : "text-brass"}>{job.result}</span>
               </div>
               <p className="mt-1 text-xs text-muted">{job.buyer}</p>
               <p className="mt-2 text-sm leading-relaxed">{job.why}</p>
@@ -86,7 +88,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       <section className="bg-card p-5">
         <h2 className="font-serif text-2xl">Claims in the answers</h2>
         <ul className="mt-3 space-y-3">
-          {report.intel.claims.filter((claim) => claim.verdict !== "held").slice(0, mode === "executive" ? 4 : 12).map((claim) => (
+          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive").slice(0, mode === "executive" ? 4 : 12).map((claim) => (
             <li key={`${claim.question}-${claim.verdict}-${claim.sentence}`} className="border-t border-line pt-3 text-sm">
               <p className="text-xs font-semibold tracking-wide text-faint">{claim.verdict}</p>
               <p className="mt-1 text-navy">{claim.sentence}</p>
@@ -94,7 +96,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               <p className="mt-1 text-muted">{claim.question}</p>
             </li>
           ))}
-          {report.intel.claims.filter((claim) => claim.verdict !== "held").length === 0 && (
+          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive").length === 0 && (
             <li className="text-sm text-muted">No contradicted claim, no rival buy, and no missing source in the answers in hand.</li>
           )}
         </ul>
@@ -136,10 +138,24 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         </div>
       </section>
 
+      {mode === "detailed" && (
+        <section className="bg-card p-5">
+          <h2 className="font-serif text-2xl">Truth card</h2>
+          <p className="mt-1 text-sm text-muted">What a sentence is checked against. Sitting beside Pratt or GE is not a failure on this card.</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {TRUTH.map((line) => (
+              <li key={line.line}>
+                <span className="font-semibold text-navy">{line.unit}.</span> {line.line}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="bg-card p-5">
         <h2 className="font-serif text-2xl">Mention math</h2>
         <p className="mt-2 text-sm text-muted">
-          This is who was named. It is not the decision. A name with a false claim, or a name with no jetsupport.com URL, is not a win. Compare is weighted 4×, best-of 3×, judgment 2×, a lookup 1×.
+          This is who was named. It is not the decision. A shared seat with the OEM counts above. A missing URL is a citation gap, not the loss of that seat. Compare is weighted 4×, best-of 3×, judgment 2×, a lookup 1×.
         </p>
         <RankChart report={report} />
         <ol className="mt-4 space-y-2 text-sm">

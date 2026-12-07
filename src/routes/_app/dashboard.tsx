@@ -73,9 +73,9 @@ function Dashboard() {
           <p className="mt-2 text-sm text-muted">{report ? "jetsupport.com cited" : `${prompts.filter((p) => !p.asr).length} clean · ${prompts.filter((p) => p.asr).length} ASR`}</p>
         </article>
         <article className="border border-line bg-card p-5">
-          <p className="text-xs font-semibold tracking-widest text-faint">JOBS WON</p>
-          <p className="mt-3 font-serif text-4xl">{report ? `${report.intel.jobsWon}/${report.intel.jobs.filter((job) => job.result !== "empty").length}` : "—"}</p>
-          <p className="mt-2 text-sm text-muted">{report ? (report.intel.wrong ? `${report.intel.wrong} false claim${report.intel.wrong === 1 ? "" : "s"}` : "No false claim") : "No run in this unit"}</p>
+          <p className="text-xs font-semibold tracking-widest text-faint">JOBS HELD</p>
+          <p className="mt-3 font-serif text-4xl">{report ? `${report.intel.jobsHeld}/${report.intel.jobs.filter((job) => job.result !== "empty").length}` : "—"}</p>
+          <p className="mt-2 text-sm text-muted">{report ? `${report.intel.jobsWon} exclusive · ${report.intel.jobs.filter((job) => job.result === "shared").length} shared` : "No run in this unit"}</p>
         </article>
         <article className="border border-line bg-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">SHARE OF VOICE</p>

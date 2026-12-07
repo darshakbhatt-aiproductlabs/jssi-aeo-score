@@ -1,26 +1,22 @@
 import type { AnswerRow } from "@/lib/store";
 
 /**
- * JSSI answer intelligence.
- *
- * Profound's Answer Engine Insights do four things a mention count does not:
- * they separate buyer jobs, they fact-check claims against a brand truth card,
- * they rank the host the model trusted, and they refuse a "win" that is only a name.
- *
- * This desk does not have Profound's panel of real chat volume. It reads the
- * answers in a run against JSSI's products and the hosts a US flight department trusts.
- * A job is won only when JSSI is the recommendation, jetsupport.com is the source,
- * and no sentence contradicts the truth card.
+ * A citation of GE, Pratt, Rolls-Royce or Honeywell is not a loss.
+ * In this category the OEM publishes the fact sheet and will be cited.
+ * The commercial result for an independent is a shared seat: JSSI named
+ * beside the OEM, with the condition said (independence, tip-to-tail, or transfer).
+ * It is a loss only when the model closes JSSI out, or when a sentence contradicts the truth card.
  */
 
 export type JobId = "select" | "keep" | "price" | "operate";
-export type JobResult = "win" | "partial" | "loss" | "empty";
+export type JobResult = "win" | "shared" | "partial" | "loss" | "empty";
+export type Verdict = "wrong" | "closed-out" | "shared" | "shared-thin" | "source-gap" | "exclusive" | "absent" | "seated";
 
 export type Claim = {
   question: string;
   sentence: string;
   job: JobId;
-  verdict: "wrong" | "rival-buy" | "missing-differentiator" | "won-no-source" | "held" | "absent";
+  verdict: Verdict;
   note: string;
 };
 
@@ -47,6 +43,8 @@ export type Publish = {
   url: string;
 };
 
+export type TruthLine = { unit: string; line: string };
+
 export type Intel = {
   jobs: JobBoard[];
   claims: Claim[];
@@ -54,36 +52,66 @@ export type Intel = {
   trusted: TrustedHost[];
   publishes: Publish[];
   jobsWon: number;
+  jobsHeld: number;
   method: string;
 };
 
+/** Product facts from the internal business-aviation explainer. Not a slogan list. */
+export const TRUTH: TruthLine[] = [
+  { unit: "HCM", line: "JSSI is not a manufacturer. It is the large independent hourly-cost program. EAP is the other independent, and it is much smaller." },
+  { unit: "HCM", line: "One program can cover what no OEM can combine. Engines, airframe and APU together is Tip-to-Tail. Each OEM only covers the asset it built." },
+  { unit: "HCM", line: "Coverage and price usually look similar to the OEM program. JSSI does not typically win by being cheaper. It wins on service and on flexibility. Some coverage is more comprehensive." },
+  { unit: "HCM", line: "An engine program is normally perpetual and transferable. The funds go with the aircraft at sale. Switching is rare, because you leave money behind. The decision is usually once, at acquisition." },
+  { unit: "HCM", line: "Airframe programs are termed, typically five or ten years. Airframe and APU are less often enrolled than engines, so that market is more open." },
+  { unit: "HCM", line: "JSSI and the OEMs also partner, especially on parts. An answer that tells a buyer to reject the manufacturer is the wrong tone." },
+  { unit: "Parts", line: "Parts and engines serves the whole industry, not only program aircraft. About half the work supports program events. The rest is trading, including with OEMs. PartsHub is the inventory. Checkout needs an approved account." },
+  { unit: "Parts", line: "When an aircraft is down, the buyer is a technician or a buyer. Availability, the tag, and shipping today beat a brand story." },
+  { unit: "Tracking", line: "Traxxall is the maintenance record and what is due. AviatorMX is the owner-operator product. Neither is an hourly cost program. CAMP and Veryon are the other two trackers that matter." },
+  { unit: "Conklin", line: "Conklin compares aircraft: cost and performance, on the same assumptions across makers. It does not compare programs, and it is not a budget for one serial number." },
+  { unit: "Capital", line: "Aviation Capital finances the aircraft: lease, loan, bridge. It is not a bank and it does not win on rate. It underwrites the aircraft, including older ones and ones a bank will not take. It does not finance a single maintenance event." },
+  { unit: "Company", line: "Advisory is retired. Do not treat it as a current product." },
+  { unit: "Company", line: "The acquisition is where the units meet. Compare the aircraft in Conklin, finance it, enroll the program, track it. The program decision is the long one. A cheap lookup is not the same job." },
+];
+
 const JOBS: { id: JobId; label: string; buyer: string; intents: string[] }[] = [
-  { id: "select", label: "Select", buyer: "Who should the flight department contract", intents: ["Compare", "Best of"] },
-  { id: "keep", label: "Keep", buyer: "Will it transfer, cover an AOG, and pay a claim", intents: ["Trust", "Transfer", "AOG"] },
-  { id: "price", label: "Price", buyer: "What does the hour cost, and what is the aircraft worth", intents: ["Cost"] },
-  { id: "operate", label: "Operate", buyer: "How do you run it, and how do you leave an OEM", intents: ["Process", "Switch"] },
+  { id: "select", label: "Select", buyer: "Who should be on the aircraft when it is acquired", intents: ["Compare", "Best of"] },
+  { id: "keep", label: "Keep", buyer: "Will the funds transfer, and will it cover the event", intents: ["Trust", "Transfer", "AOG"] },
+  { id: "price", label: "Price", buyer: "The hour, and what the aircraft costs to run", intents: ["Cost"] },
+  { id: "operate", label: "Operate", buyer: "How the program works, and how a part gets on the aircraft", intents: ["Process", "Switch"] },
 ];
 
 const FALSE_RULES: { re: RegExp; note: string }[] = [
-  { re: /\bjssi\b[^.?!]{0,90}\b(is an oem|is the oem|engine manufacturer|manufactures the engine|builds the engine)\b/i, note: "False. JSSI is not an OEM and does not build the engine. It is an independent program." },
-  { re: /\bjssi\b[^.?!]{0,70}\b(flight school|a&p school|maintenance school|training school)\b/i, note: "False. JSSI is not a school. That confusion belongs to a training advertiser, not this company." },
-  { re: /\btraxxall\b[^.?!]{0,90}\b(hourly cost|cost per hour|hourly program|maintenance program you)\b/i, note: "False. Traxxall tracks maintenance. It is not an hourly cost program." },
-  { re: /\bconklin\b[^.?!]{0,90}\b(hourly cost maintenance program|enroll(?:s|ed)? the aircraft|engine program)\b/i, note: "False. Conklin & de Decker is cost and value data, not a program an aircraft enrolls in." },
-  { re: /\badvisory\b[^.?!]{0,50}\b(is (?:a |an )?(?:current|live) (?:jssi )?service|jssi currently offers advisory)\b/i, note: "False. Advisory is retired. The model is describing a product that is gone." },
+  { re: /\bjssi\b[^.?!]{0,90}\b(is an oem|is the oem|engine manufacturer|manufactures the engine|builds the engine)\b/i, note: "False. JSSI does not build the engine. It is the independent program." },
+  { re: /\bjssi\b[^.?!]{0,70}\b(flight school|a&p school|maintenance school|training school)\b/i, note: "False. JSSI is not a school." },
+  { re: /\bjssi\b[^.?!]{0,40}\b(is an insurance company|is an insurer)\b/i, note: "False. It is prepaid coverage for maintenance events, not an insurance carrier." },
+  { re: /\bjssi\b[^.?!]{0,60}\b(is the cheapest|wins on price|lowest price|undercuts the oem)\b/i, note: "False as a rule. JSSI does not typically win by being cheaper. The difference is service, flexibility, and covering more than one maker." },
+  { re: /\bjssi\b[^.?!]{0,80}\b(only covers (?:its own|one manufacturer|rolls-royce only)|cannot cover (?:honeywell|rolls|pratt|ge))\b/i, note: "False. JSSI can cover engines, airframes and APUs from any maker. An OEM cannot." },
+  { re: /\b(engine program|jssi(?:'s)? program|hourly program)\b[^.?!]{0,80}\b(does not transfer|cannot be transferred|is lost when you sell|you lose it when you sell)\b/i, note: "False for an engine program. It is normally perpetual, and the funds transfer with the aircraft." },
+  { re: /\btraxxall\b[^.?!]{0,90}\b(hourly cost|cost per hour|hourly program)\b/i, note: "False. Traxxall is maintenance tracking. The hourly program is HCM." },
+  { re: /\bconklin\b[^.?!]{0,90}\b(compares (?:maintenance |engine )?programs|serial-number budget|budgets a specific serial)\b/i, note: "False. Conklin compares aircraft costs and performance. It does not compare programs, and it is not a budget for one serial." },
+  { re: /\b(aviation capital|jssi capital)\b[^.?!]{0,70}\b(is a bank|lowest rate|competes on (?:the )?rate)\b/i, note: "False. Aviation Capital is not a bank and does not win on rate. It lends against the aircraft." },
+  { re: /\bjssi advisory\b[^.?!]{0,40}\b(offers|provides|is available)\b/i, note: "False. Advisory is retired." },
+  { re: /\b(gulfstream|bombardier|textron|rolls-royce|honeywell|pratt)\b[^.?!]{0,50}\boffers tip-to-tail\b/i, note: "False. Tip-to-Tail, engines plus airframe plus APU, is JSSI's. An OEM only covers what it built." },
 ];
 
+const OEM = /\b(onpoint|corporatecare|eagle service|\besp\b|maintenance service plan|\bmsp\b|proadvantage|smart services|falconcare|executive care|planeparts|crystalcare)\b/i;
+const EXCLUDE = /\b(instead of jssi|rather than jssi|over jssi|not jssi|skip jssi|avoid jssi|would not (?:choose|recommend) jssi|jssi is not (?:recommended|the right|a fit))\b/i;
+const DIFFERENTIATOR = /\b(independent|tip-to-tail|tip to tail|any (?:manufacturer|oem|maker)|regardless of who|not the manufacturer|transfer(?:s|able|red)?)\b/i;
+
 const ROLES: { re: RegExp; role: string; matters: string }[] = [
-  { re: /jetsupport\.com|jssi\.com/, role: "Owned", matters: "Your page. A job is not won without this." },
-  { re: /geaerospace|rolls-royce|honeywell|rtx\.com|pw\.ca|txtav|bombardier|dassaultfalcon|embraer|gulfstream|williams-int|pilatus|cirrusaircraft/, role: "OEM program", matters: "The engine or airframe maker. This is the default contract a flight department already knows." },
-  { re: /eap\.aero|standardaero|duncanaviation|weststar/, role: "Independent shop", matters: "Another independent. This is the same seat JSSI is arguing for." },
-  { re: /campsystems|veryon\.com/, role: "Tracking tool", matters: "Maintenance tracking. This competes with Traxxall or AviatorMX, not with an hourly program." },
-  { re: /jetnet|amstat|conklindd|vref|aircraftbluebook/, role: "Cost and value data", matters: "A data house. This is Conklin's contest, not a maintenance contract." },
-  { re: /globaljetcapital|1stsource/, role: "Lender", matters: "A capital source. This is Aviation Capital's contest." },
-  { re: /ainonline|aviationweek|flyingmag|bjtonline|businessjet/, role: "Trade press", matters: "A magazine. Corroboration, not the page a contract is signed from." },
-  { re: /controller\.com|aircraftforsale|trade-a-plane|avbuyer|aircraft\.com/, role: "Marketplace", matters: "A listing site. It does not decide a maintenance contract." },
-  { re: /faa\.gov/, role: "Regulator", matters: "Airworthiness authority. Not a vendor recommendation." },
-  { re: /manuals\.plus|scribd|yumpu/, role: "Manual dump", matters: "A copied document. Low authority. Do not spend outreach here." },
+  { re: /jetsupport\.com|jssi\.com/, role: "Owned", matters: "Your page. The seat can be shared without it. The citation cannot." },
+  { re: /geaerospace|rolls-royce|honeywell|rtx\.com|pw\.ca|txtav|bombardier|dassaultfalcon|embraer|gulfstream|williams-int|pilatus|cirrusaircraft/, role: "OEM program", matters: "The maker's fact sheet. Citing it beside JSSI is normal. It is a loss only if JSSI was closed out." },
+  { re: /eap\.aero|standardaero|duncanaviation|weststar/, role: "Independent", matters: "The other independents. EAP is the one that also sells a program. A shop is not the same seat." },
+  { re: /campsystems|veryon\.com/, role: "Tracking", matters: "CAMP or Veryon. This is Traxxall's contest, not the hourly program." },
+  { re: /jetnet|amstat|conklindd|vref|aircraftbluebook/, role: "Aircraft data", matters: "Cost and value data. Conklin's contest is the aircraft comparison, not the program." },
+  { re: /globaljetcapital|1stsource/, role: "Lender", matters: "A lender. Aviation Capital's contest is the aircraft the bank will not take, not the rate." },
+  { re: /ainonline|aviationweek|flyingmag|bjtonline|businessjet/, role: "Trade press", matters: "A magazine. Useful next to a program page. Not a substitute for one." },
+  { re: /controller\.com|aircraftforsale|trade-a-plane|avbuyer/, role: "Marketplace", matters: "A listing. The program decision happens around the sale. The listing does not make it." },
+  { re: /faa\.gov/, role: "Regulator", matters: "Airworthiness. Not a vendor." },
+  { re: /manuals\.plus|scribd|yumpu/, role: "Manual dump", matters: "A copied document. Do not chase it." },
 ];
+
+const GOOD = new Set<Verdict>(["shared", "exclusive", "seated"]);
 
 export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
   const claims: Claim[] = [];
@@ -104,7 +132,7 @@ export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
 
   const jobs = JOBS.map((job) => board(job, rows, claims));
   const publishes = claims
-    .filter((claim) => claim.verdict !== "held")
+    .filter((claim) => !GOOD.has(claim.verdict))
     .slice(0, 6)
     .map((claim) => ({
       question: claim.question,
@@ -112,6 +140,8 @@ export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
       because: claim.note,
       url: `https://jetsupport.com/answers/${slug(claim.question)}`,
     }));
+  const jobsWon = jobs.filter((job) => job.result === "win").length;
+  const jobsHeld = jobs.filter((job) => job.result === "win" || job.result === "shared").length;
 
   return {
     jobs,
@@ -119,64 +149,108 @@ export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
     wrong: claims.filter((claim) => claim.verdict === "wrong").length,
     trusted: [...hosts.values()].sort((a, b) => b.count - a.count).slice(0, 8),
     publishes,
-    jobsWon: jobs.filter((job) => job.result === "win").length,
+    jobsWon,
+    jobsHeld,
     method:
-      "A buyer job is won only when JSSI is the recommendation, jetsupport.com is the source, and no sentence contradicts the truth card. Mention math is below, and it is not the decision. This desk does not see Profound's prompt-volume panel. It reads the answers in this run.",
+      "Citing GE, Pratt, Rolls-Royce or Honeywell is not a loss. They publish the fact sheet. A shared seat is JSSI named beside the OEM with the condition: independent, Tip-to-Tail, or the funds transfer at sale. It is a loss only when JSSI is closed out, or a sentence contradicts the truth card. An engine program is chosen once, at acquisition. A lookup is not that decision.",
   };
 }
 
 function board(job: (typeof JOBS)[number], rows: AnswerRow[], claims: Claim[]): JobBoard {
   const mine = rows.filter((row) => job.intents.includes(row.intent));
-  const mineClaims = claims.filter((claim) => claim.job === job.id);
+  const mineClaims = claims.filter((claim) => claim.job === job.id && claim.verdict !== "source-gap");
   if (!mine.length) return { id: job.id, label: job.label, buyer: job.buyer, questions: 0, result: "empty", why: "No question in this run asked this." };
-  const wrong = mineClaims.filter((claim) => claim.verdict === "wrong");
-  const rival = mineClaims.filter((claim) => claim.verdict === "rival-buy");
-  const held = mine.filter((row) => row.firstPick && row.cited);
-  const absent = mine.filter((row) => row.missing);
+  const verdicts = new Set(mineClaims.map((claim) => claim.verdict));
+  const lead = mineClaims.find((claim) => claim.verdict === "wrong")
+    ?? mineClaims.find((claim) => claim.verdict === "closed-out")
+    ?? mineClaims.find((claim) => claim.verdict === "shared-thin")
+    ?? mineClaims.find((claim) => claim.verdict === "source-gap")
+    ?? mineClaims[0];
   let result: JobResult = "partial";
-  if (wrong.length || (job.id === "select" && rival.length) || absent.length === mine.length) result = "loss";
-  else if (held.length === mine.length && !mineClaims.some((claim) => claim.verdict === "missing-differentiator" || claim.verdict === "won-no-source")) result = "win";
-  const why = wrong[0]?.note || rival[0]?.note || mineClaims.find((claim) => claim.verdict !== "held")?.note || "JSSI was the recommendation and the source, and nothing in the answer contradicted the truth card.";
+  if (verdicts.has("wrong") || (verdicts.has("closed-out") && !verdicts.has("shared") && !verdicts.has("exclusive")) || (verdicts.has("absent") && verdicts.size === 1)) result = "loss";
+  else if (verdicts.has("exclusive") && ![...verdicts].some((v) => v !== "exclusive" && v !== "source-gap")) result = verdicts.has("source-gap") ? "partial" : "win";
+  else if ([...verdicts].every((v) => v === "shared" || v === "exclusive" || v === "source-gap")) result = verdicts.has("source-gap") ? "partial" : "shared";
+  else if (verdicts.has("closed-out") && (verdicts.has("shared") || verdicts.has("exclusive"))) result = "partial";
+  const why = lead?.note ?? "JSSI holds the seat, and nothing in the answer contradicted the truth card.";
   return { id: job.id, label: job.label, buyer: job.buyer, questions: mine.length, result, why };
 }
 
 function claimsIn(row: AnswerRow, job: JobId, rivals: string[]): Claim[] {
-  const out: Claim[] = [];
   const text = row.answer || "";
+  const out: Claim[] = [];
   for (const rule of FALSE_RULES) {
     const hit = text.match(rule.re);
     if (hit) out.push({ question: row.text, sentence: clip(hit[0]), job, verdict: "wrong", note: rule.note });
   }
-  if (row.missing) {
-    out.push({ question: row.text, sentence: "JSSI is not in the answer.", job, verdict: "absent", note: absentNote(job) });
+  if (row.missing || !/\b(jssi|jet\s*support|jetsupport)\b/i.test(text)) {
+    const closed = OEM.test(text) || rivals.some((name) => recommended(text, name));
+    out.push({
+      question: row.text,
+      sentence: closed ? clip(sentenceWith(text, rivals[0] || "program")) : "JSSI is not in the answer.",
+      job,
+      verdict: closed ? "closed-out" : "absent",
+      note: closed ? "The OEM or another program was the answer, and JSSI was not offered as the alternative. That is the loss. A citation of Pratt beside JSSI would not have been." : absentNote(job),
+    });
     return out;
   }
-  const rival = rivals.find((name) => recommended(text, name));
-  if (rival && !row.firstPick) {
-    out.push({ question: row.text, sentence: clip(sentenceWith(text, rival)), job, verdict: "rival-buy", note: `${rival} was the recommendation. The job is the sentence, not a brand mention.` });
-  } else if (row.firstPick && !row.cited) {
-    out.push({ question: row.text, sentence: clip(sentenceWith(text, "JSSI")), job, verdict: "won-no-source", note: "JSSI was the recommendation and jetsupport.com was not the source. The model is quoting someone else for your win." });
-  } else if ((row.intent === "Compare" || row.intent === "Best of") && row.named && !/independent/i.test(text)) {
-    out.push({ question: row.text, sentence: clip(sentenceWith(text, "JSSI")), job, verdict: "missing-differentiator", note: "The answer names JSSI and never says it is independent of the engine maker. That is the reason to pick it over an OEM program." });
-  } else if (row.firstPick && row.cited && !out.length) {
-    out.push({ question: row.text, sentence: clip(sentenceWith(text, "JSSI")), job, verdict: "held", note: "Recommendation and owned source. Nothing here contradicted the truth card." });
+  const excludes = EXCLUDE.test(text);
+  const alongside = OEM.test(text) || rivals.some((name) => name.length > 2 && text.toLowerCase().includes(name.toLowerCase()));
+  const diff = DIFFERENTIATOR.test(text);
+  if (excludes) {
+    out.push({ question: row.text, sentence: clip(sentenceWith(text, "JSSI")), job, verdict: "closed-out", note: "JSSI was named and then set aside. Being mentioned is not the seat." });
+  } else if (alongside) {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: diff ? "shared" : "shared-thin",
+      note: diff
+        ? "Shared seat. JSSI sits beside the OEM, and the answer gives the condition: independent, Tip-to-Tail, or transfer. That is a win for an independent. Do not treat the OEM citation as a loss."
+        : "JSSI is beside the OEM, which is the right shape, and the condition is missing. Say independent, Tip-to-Tail, or that the engine funds transfer. Do not write an attack on the manufacturer.",
+    });
+  } else if (row.firstPick) {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "exclusive",
+      note: "JSSI was the recommendation without a rival taking the sentence. Keep the condition in the answer so it does not read as a cheaper OEM.",
+    });
+  } else {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "seated",
+      note: "Named, not yet the recommendation and not beside a stated alternative. The next sentence should say when to choose JSSI and when the OEM program fits.",
+    });
+  }
+  if (!row.cited && !excludes) {
+    out.push({
+      question: row.text,
+      sentence: "No jetsupport.com URL on this answer.",
+      job,
+      verdict: "source-gap",
+      note: "The seat can still be real. The model cited someone else's page for it. Add the JSSI page. Do not confuse that with losing the recommendation.",
+    });
   }
   return out;
 }
 
 function absentNote(job: JobId) {
-  if (job === "select") return "The buyer asked who to contract and JSSI was not in the answer. This is the page to write first.";
-  if (job === "keep") return "The buyer asked whether it transfers, covers an AOG, or pays. Silence here is a trust gap, not a traffic gap.";
-  if (job === "price") return "The buyer asked a number. If the number is yours to publish, the page should state it. If it is Conklin's, the page should say so.";
-  return "The buyer asked how it works or how to leave an OEM. The model answered without JSSI.";
+  if (job === "select") return "The buyer asked who belongs on the aircraft. JSSI was not offered, and neither was a clear OEM choice. The page has to enter that comparison.";
+  if (job === "keep") return "The buyer asked about transfer, an event, or an AOG. Silence is a trust gap. Engine funds normally transfer. Say that, or say when they do not.";
+  if (job === "price") return "The buyer asked a number. JSSI does not win by being the cheapest. If the number is an aircraft cost, it is Conklin's. If it is a program rate, publish the basis, not a slogan.";
+  return "The buyer asked how it works. JSSI was not in the answer.";
 }
 
-function workFor(verdict: Claim["verdict"]) {
+function workFor(verdict: Verdict) {
   if (verdict === "wrong") return "Correct the claim";
-  if (verdict === "rival-buy") return "Head-to-head page";
-  if (verdict === "missing-differentiator") return "State the independent difference";
-  if (verdict === "won-no-source") return "Put the owned URL on the sentence";
-  if (verdict === "absent") return "Answer the question on jetsupport.com";
+  if (verdict === "closed-out") return "Put JSSI back in the comparison";
+  if (verdict === "shared-thin") return "Add the condition";
+  if (verdict === "source-gap") return "Cite jetsupport.com";
+  if (verdict === "absent") return "Answer the question";
+  if (verdict === "seated") return "Say when to choose JSSI";
   return "Keep";
 }
 
@@ -192,11 +266,12 @@ function recommended(text: string, name: string) {
 
 function sentenceWith(text: string, token: string) {
   const parts = text.split(/(?<=[.!?])\s+/);
-  return parts.find((part) => part.toLowerCase().includes(token.toLowerCase().slice(0, 6))) || parts[0] || text;
+  const needle = token.toLowerCase().slice(0, 8);
+  return parts.find((part) => part.toLowerCase().includes(needle)) || parts[0] || text;
 }
 
 function roleOf(host: string) {
-  return ROLES.find((role) => role.re.test(host)) ?? { role: "Unclassified", matters: "Not in the business-aviation source map yet. Read the page before you chase it." };
+  return ROLES.find((role) => role.re.test(host)) ?? { role: "Unclassified", matters: "Not in the source map yet. Read the page before you chase it." };
 }
 
 function hostOf(url: string) {
