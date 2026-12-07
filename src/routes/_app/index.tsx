@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { peers } from "@/data/peers";
 import { activeUnits } from "@/data/bus";
+import { GuideButton } from "@/components/guide";
 
 export const Route = createFileRoute("/_app/")({
   component: Home,
@@ -10,8 +11,9 @@ function Home() {
   return (
     <div>
       <p className="font-serif text-2xl">JSSI</p>
-      <h1 className="mt-3 max-w-xl font-serif text-5xl leading-tight font-medium tracking-tight md:text-6xl">
+      <h1 className="mt-3 flex items-center gap-2 font-serif text-5xl leading-tight font-medium tracking-tight md:text-6xl">
         See how AI sees JSSI.
+        <GuideButton topic="home" label="About this desk" />
       </h1>
       <p className="mt-5 text-xs font-semibold tracking-[0.18em] text-muted">
         ANSWER ENGINE OPTIMIZATION FOR JETSUPPORT.COM
@@ -41,7 +43,10 @@ function Home() {
       </p>
 
       <section className="mt-16">
-        <h2 className="font-serif text-3xl font-medium">AEO, and where GEO starts</h2>
+        <h2 className="flex items-center gap-2 font-serif text-3xl font-medium">
+          AEO, and where GEO starts
+          <GuideButton topic="aeo" label="What AEO and GEO mean" />
+        </h2>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <article className="border border-line bg-card p-5">
             <h3 className="font-serif text-xl">What this app is</h3>

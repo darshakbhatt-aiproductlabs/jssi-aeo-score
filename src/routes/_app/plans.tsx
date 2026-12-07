@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { GuideButton } from "@/components/guide";
 
 export const Route = createFileRoute("/_app/plans")({
   component: PlansPage,
@@ -26,7 +27,10 @@ function PlansPage() {
   return (
     <div>
       <p className="text-xs font-semibold tracking-[0.18em] text-muted">PLANS</p>
-      <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight">How deep to look</h1>
+      <h1 className="mt-2 flex items-center gap-2 font-serif text-4xl font-medium tracking-tight">
+        How deep to look
+        <GuideButton topic="plans" label="What the plans mean" />
+      </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">
         Glance is the only plan that can run today, because the only key on the server is OpenAI. Pulse and Dossier are the same workbench, waiting on the other keys.
       </p>

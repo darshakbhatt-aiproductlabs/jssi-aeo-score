@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { activeUnits, type Bu, type Scope } from "@/data/bus";
 import type { Intent, PromptRow } from "@/data/prompts";
 import { weightGuide } from "@/data/guide";
+import { GuideButton } from "@/components/guide";
 
 import { useApp } from "@/lib/store";
 
@@ -79,7 +80,10 @@ export function QuestionForm({ bu, onAdded }: { bu: Scope; onAdded?: (row: Promp
           </select>
         </label>
         <label className="block text-sm">
-          Weight
+          <span className="inline-flex items-center gap-1">
+            Weight
+            <GuideButton topic="weight" label="What weight means" />
+          </span>
           <select value={weight} onChange={(e) => setWeight(e.target.value)} required className="mt-1 w-full border border-line bg-paper px-3 py-2">
             <option value="">Choose weight</option>
             {weights.map(([value, label]) => (

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { engineStatus, unlockDesk } from "@/lib/desk.functions";
 import { engines, modelById, openaiModels, type EngineId } from "@/lib/engines";
 import { DESK_ADMIN, useApp } from "@/lib/store";
+import { GuideButton } from "@/components/guide";
 
 export const Route = createFileRoute("/_app/settings")({
   component: SettingsPage,
@@ -37,7 +38,10 @@ function SettingsPage() {
 
       <div className="mt-6 grid gap-4">
         <article className="border border-line bg-card p-5">
-          <h2 className="font-serif text-2xl">Desk lock</h2>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            Desk lock
+            <GuideButton topic="desk" label="What the desk lock does" />
+          </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Anyone can read the library. Only an allowed account can start a live Glance. The check happens on the server.
           </p>
@@ -94,7 +98,10 @@ function SettingsPage() {
         </article>
 
         <article className="border border-line bg-card p-5">
-          <h2 className="font-serif text-2xl">Glance model</h2>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            Glance model
+            <GuideButton topic="model" label="What the model choice does" />
+          </h2>
           <p className="mt-2 text-sm text-muted">
             ChatGPT is the only live engine. {modelById(model).label} is the model a new Glance uses. Pulse and Dossier stay closed until their keys exist.
           </p>
@@ -155,7 +162,10 @@ function SettingsPage() {
         </article>
 
         <article className="border border-line bg-card p-5">
-          <h2 className="font-serif text-2xl">Desk log</h2>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            Desk log
+            <GuideButton topic="log" label="What the desk log records" />
+          </h2>
           {deskEmail === DESK_ADMIN ? (
             <>
               <p className="mt-2 text-sm text-muted">

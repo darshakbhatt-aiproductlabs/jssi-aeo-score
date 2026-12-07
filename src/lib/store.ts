@@ -24,7 +24,29 @@ export type DeskPerson = {
 
 const seedPeople: DeskPerson[] = [{ email: DESK_ADMIN, role: "admin", addedAt: "2026-12-07" }];
 
-export type GuideTopic = "page" | "weight" | "operator";
+export type GuideTopic =
+  | "home"
+  | "aeo"
+  | "dashboard"
+  | "voice"
+  | "companies"
+  | "strength"
+  | "prompts"
+  | "add-question"
+  | "weight"
+  | "operator"
+  | "runs"
+  | "groups"
+  | "filters"
+  | "rivals"
+  | "saved"
+  | "in-run"
+  | "results"
+  | "progress"
+  | "desk"
+  | "model"
+  | "log"
+  | "plans";
 
 export type Mode = "glance" | "pulse" | "dossier";
 

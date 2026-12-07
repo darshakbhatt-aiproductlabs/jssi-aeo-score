@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ClipboardList,
   Home,
-  Info,
   Layers,
   LayoutDashboard,
   List,
@@ -55,8 +54,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setRail(false);
+    setGuide(null);
     setQuery("");
-  }, [path, setRail]);
+  }, [path, setRail, setGuide]);
 
   const hits = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -266,13 +266,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           </div>
-          <div className="flex justify-end px-5 pt-4 md:px-10">
-            <button type="button" onClick={() => setGuide("page")} className="inline-flex items-center gap-2 border border-line bg-card px-3 py-1.5 text-sm font-semibold text-navy">
-              <Info className="size-4 text-link" />
-              About this page
-            </button>
-          </div>
-          <main className="mx-auto w-full max-w-5xl px-5 py-6 md:px-10 md:py-8">{children}</main>
+          <main className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-10">{children}</main>
           <GuideTray />
         </div>
       </div>

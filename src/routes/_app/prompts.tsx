@@ -37,13 +37,19 @@ function PromptsPage() {
   return (
     <div>
       <p className="text-xs font-semibold tracking-[0.18em] text-muted">PROMPT PACK · {unit.full.toUpperCase()}</p>
-      <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight">Prompts</h1>
+      <h1 className="mt-2 flex items-center gap-2 font-serif text-4xl font-medium tracking-tight">
+        Prompts
+        <GuideButton topic="prompts" label="About the prompt pack" />
+      </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">
         {base.length} questions for {product.name}. Custom rows sit at the top. Download the template, fill it, and upload the same file. {"{RIVALS}"} is filled from the rivals you edit on Runs. ASR rows are the way the question sounds when it is spoken. Advisory is retired and is not accepted.
       </p>
 
       <div className="mt-6 border border-line bg-card p-4">
-        <h2 className="font-serif text-2xl">Add a question</h2>
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+          Add a question
+          <GuideButton topic="add-question" label="How to add a question" />
+        </h2>
         <p className="mt-1 text-sm text-muted">Every field is required. A missing intent, weight, unit, or spoken choice is rejected.</p>
         <div className="mt-3">
           <QuestionForm bu={bu} />

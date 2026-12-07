@@ -3,6 +3,7 @@ import { useState } from "react";
 import { productById, scopeOf } from "@/data/bus";
 import { confirmDesk } from "@/lib/desk.functions";
 import { briefFor, sourceKind } from "@/lib/score";
+import { GuideButton } from "@/components/guide";
 import { useApp, type Analysis } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,10 @@ function ResultsPage() {
   return (
     <div>
       <p className="text-xs font-semibold tracking-[0.18em] text-muted">RESULTS</p>
-      <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight">Results</h1>
+      <h1 className="mt-2 flex items-center gap-2 font-serif text-4xl font-medium tracking-tight">
+        Results
+        <GuideButton topic="results" label="How to read a result" />
+      </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">
         Each Glance is a row. Open it for the matrix, the answers, the domains, an executive brief, and a question-by-question report.
       </p>
@@ -136,7 +140,10 @@ function Progress({ run }: { run: Analysis }) {
   return (
     <div>
       <div className="flex items-center justify-between text-sm">
-        <span className={run.status === "error" ? "text-danger" : "text-navy"}>{label}</span>
+        <span className={cn("inline-flex items-center gap-2", run.status === "error" ? "text-danger" : "text-navy")}>
+          {label}
+          <GuideButton topic="progress" label="How the progress bar works" />
+        </span>
         <span className="text-muted">{pct}%</span>
       </div>
       <div className="mt-2 h-2 bg-chip">

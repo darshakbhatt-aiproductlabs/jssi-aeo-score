@@ -5,12 +5,13 @@ import { promptGroups } from "@/data/groups";
 import { defaultRivals } from "@/data/peers";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { QuestionForm } from "@/components/question-form";
+import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
 import { engines, estimateUsd, GLANCE_BATCH, money, modelById, plans, type EngineId, type PlanId } from "@/lib/engines";
 import { runGlance } from "@/lib/run.functions";
 import { scoreAnswer } from "@/lib/score";
-import { emptyFilters, useApp, type SavedSetup } from "@/lib/store";
+import { emptyFilters, useApp, type GuideTopic, type SavedSetup } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/runs")({
@@ -256,7 +257,10 @@ function RunsPage() {
   return (
     <div>
       <p className="text-xs font-semibold tracking-[0.18em] text-muted">RUNS · {unit.full.toUpperCase()}</p>
-      <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight">Runs</h1>
+      <h1 className="mt-2 flex items-center gap-2 font-serif text-4xl font-medium tracking-tight">
+        Runs
+        <GuideButton topic="runs" label="About a run" />
+      </h1>
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">
         Your selection stays when you leave this page. Save a run to keep it, or start Glance now. A schedule can come later.
       </p>
@@ -285,6 +289,7 @@ function RunsPage() {
       <div className="mt-4 grid gap-2">
         <Fold
           title="Groups"
+          topic="groups"
           summary={activeGroup ? `${activeGroup.label} · ${groupCounts[activeGroup.id] ?? 0}` : `All groups · ${library.length}`}
           open={openFold === "groups"}
           onToggle={() => setOpenFold((cur) => (cur === "groups" ? null : "groups"))}
@@ -311,6 +316,7 @@ function RunsPage() {
 
         <Fold
           title="Filters"
+          topic="filters"
           summary={filterSummary(filters)}
           open={openFold === "filters"}
           onToggle={() => setOpenFold((cur) => (cur === "filters" ? null : "filters"))}
@@ -327,6 +333,7 @@ function RunsPage() {
 
         <Fold
           title="Rivals"
+          topic="rivals"
           summary={pickedRivals.filter(Boolean).slice(0, 3).join(", ") || "None"}
           open={openFold === "rivals"}
           onToggle={() => setOpenFold((cur) => (cur === "rivals" ? null : "rivals"))}
@@ -361,7 +368,7 @@ function RunsPage() {
           </form>
         </Fold>
 
-        <Fold title="Add a question" summary="Intent, weight, and spoken typo are required" open={openFold === "add"} onToggle={() => setOpenFold((cur) => (cur === "add" ? null : "add"))}>
+        <Fold title="Add a question" topic="add-question" summary="Intent, weight, and spoken typo are required" open={openFold === "add"} onToggle={() => setOpenFold((cur) => (cur === "add" ? null : "add"))}>
           <QuestionForm
             bu={bu}
             onAdded={(row) => {
@@ -373,6 +380,7 @@ function RunsPage() {
 
         <Fold
           title="Saved runs"
+          topic="saved"
           summary={setups.length ? `${setups.length} saved` : "None yet"}
           open={openFold === "saved"}
           onToggle={() => setOpenFold((cur) => (cur === "saved" ? null : "saved"))}
@@ -471,7 +479,10 @@ function RunsPage() {
         </section>
 
         <aside className="border border-line bg-card p-4">
-          <h2 className="font-serif text-2xl">In this run</h2>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            In this run
+            <GuideButton topic="in-run" label="What this panel counts" />
+          </h2>
           <p className="mt-2 text-sm font-semibold text-navy">
             {selected.length} questions · {planEngines.length} {planEngines.length === 1 ? "engine" : "engines"} = {jobs} jobs
           </p>
@@ -567,13 +578,16 @@ function QuestionFacts({ row, filled }: { row: PromptRow; filled: string }) {
   );
 }
 
-function Fold({ title, summary, open, onToggle, children }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Fold({ title, summary, open, onToggle, children, topic }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode; topic?: GuideTopic }) {
   return (
     <div className="border border-line bg-card">
-      <button type="button" onClick={onToggle} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
-        <span className="font-semibold text-navy">{title}</span>
-        <span className="truncate text-sm text-muted">{open ? "Hide" : summary}</span>
-      </button>
+      <div className="flex items-center gap-2 pr-3">
+        <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left">
+          <span className="font-semibold text-navy">{title}</span>
+          <span className="truncate text-sm text-muted">{open ? "Hide" : summary}</span>
+        </button>
+        {topic && <GuideButton topic={topic} label={`About ${title}`} />}
+      </div>
       {open && <div className="border-t border-line px-4 py-3">{children}</div>}
     </div>
   );

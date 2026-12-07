@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { strengthLabel, units, type Bu, type Strength, type Threat } from "@/data/bus";
 import { peersInScope, type Peer } from "@/data/peers";
 import { useFocus } from "@/components/shell";
+import { GuideButton } from "@/components/guide";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/companies")({
@@ -36,7 +37,10 @@ function Companies() {
   return (
     <div>
       <p className="text-xs font-semibold tracking-[0.18em] text-muted">PEERS · {unit.full.toUpperCase()}</p>
-      <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight">Companies</h1>
+      <h1 className="mt-2 flex items-center gap-2 font-serif text-4xl font-medium tracking-tight">
+        Companies
+        <GuideButton topic="companies" label="About the peer list" />
+      </h1>
       <p className="mt-3 max-w-2xl text-base leading-relaxed">
         {rows.length} peers {bu === "all" ? "across the active units. Advisory is retired and left out." : `that show up in ${unit.full}. Main and Strong are the ones a buyer would actually name. The rest reach into this unit from somewhere else.`}
       </p>
@@ -74,7 +78,10 @@ function Companies() {
           <div className="col-span-4">Peer</div>
           <div className="col-span-3">Segment</div>
           <div className="col-span-2">Threat</div>
-          <div className="col-span-2">{bu === "all" ? "Active units" : "In this unit"}</div>
+          <div className="col-span-2 flex items-center gap-1">
+            {bu === "all" ? "Active units" : "In this unit"}
+            <GuideButton topic="strength" label="What the strength labels mean" />
+          </div>
         </div>
         <ul>
           {rows.map((p) => (

@@ -1,15 +1,182 @@
 import { Info, X } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { useRouterState } from "@tanstack/react-router";
 import { productById, scopeOf } from "@/data/bus";
 import { operatorIdeas, weightGuide } from "@/data/guide";
 import { promptsFor, type PromptRow } from "@/data/prompts";
 import { useApp, type GuideTopic } from "@/lib/store";
 
-export function GuideButton({ topic = "page", label = "About this page" }: { topic?: GuideTopic; label?: string }) {
+const sections: Record<GuideTopic, { title: string; body: string[] }> = {
+  home: {
+    title: "Home",
+    body: [
+      "This is the front door. It says what the desk measures, and where to go next.",
+      "Run a Glance when you want a live answer. The dashboard is the picture. Companies is the peer map.",
+    ],
+  },
+  aeo: {
+    title: "AEO and GEO",
+    body: [
+      "AEO is the score. Did the model cite JSSI, name it, pick it first, or leave it out?",
+      "GEO is the page on jetsupport.com that the answer should have cited. Results turns a gap into that page. Publish it, then run the same questions again.",
+    ],
+  },
+  dashboard: {
+    title: "Dashboard",
+    body: [
+      "Three cards for the company and unit you picked in the sidebar: how many questions are in that pack, when the last run was, and how many answers came back.",
+      "Until you run a Glance, the picture is a sample. A live run replaces it for that unit.",
+    ],
+  },
+  voice: {
+    title: "Share of voice",
+    body: [
+      "Share of voice is the percent of answers in the latest run where JSSI is named, cited with a URL, or the first pick.",
+      "Each engine is one bar. A sample chart stays until a live Glance for this unit exists. Open the result to see which questions were misses.",
+    ],
+  },
+  companies: {
+    title: "Companies",
+    body: [
+      "Each row is a peer a buyer might name instead of JSSI. The list follows the unit you picked. All means the whole company, Advisory excluded.",
+      "Search and the threat chips narrow the list. Main and strong keeps the peers a buyer would actually put on a shortlist.",
+    ],
+  },
+  strength: {
+    title: "How strong a peer is here",
+    body: [
+      "Main means this is the unit where that peer competes most.",
+      "Strong means they sell a named product here. Partial is real but narrower. Weak is indirect. Claim only is a marketing line with no product behind it.",
+      "On All, the column counts how many active units that peer reaches.",
+    ],
+  },
+  prompts: {
+    title: "Prompts",
+    body: [
+      "Each row is a question a US buyer might ask. Intent is the job of the question. Unit is the business it belongs to.",
+      "A spoken row is the same kind of question with the typos a voice search makes. Custom rows you add sit at the top.",
+    ],
+  },
+  "add-question": {
+    title: "Add a question",
+    body: [
+      "Every field is required. The question, the intent, the weight, and whether it is a spoken typo.",
+      "If you are on All, you also pick the business unit. Advisory is retired and is not a choice.",
+      "Put {RIVALS} in the sentence where the peer names should go. The icon on that word explains the slot.",
+    ],
+  },
+  weight: {
+    title: "Weight",
+    body: [
+      "Weight is not a score the model gave. It is how much a miss on this question should matter when you decide what to publish first.",
+      "A 4× miss is a buyer choosing between named providers. A 1× miss is a cost lookup.",
+    ],
+  },
+  operator: {
+    title: "Operator questions",
+    body: [
+      "{RIVALS} is a slot, not a company. On Runs, open Rivals and list the peers. The first three names replace the slot when the question is sent.",
+      "To write one: Add a question, type {RIVALS} where the names go, choose Compare and 4× Head-to-head, and mark it clean unless you are typing a spoken typo.",
+    ],
+  },
+  runs: {
+    title: "Runs",
+    body: [
+      "This is where a Glance is built. The selection, the rivals, and the name stay if you leave the page.",
+      "Save keeps the set and sends nothing. Run now sends every selected question, four at a time, after the desk is unlocked.",
+    ],
+  },
+  groups: {
+    title: "Groups",
+    body: [
+      "A group is a ready-made slice of the pack: head-to-head, spoken, shortlist, trust, money, and the rest.",
+      "Open one group to see only those questions. The number on the chip is how many are in it for this unit.",
+    ],
+  },
+  filters: {
+    title: "Filters",
+    body: [
+      "Filters narrow the library further: pack or custom, intent, clean or spoken, whether the question has a rival slot, the unit, and the weight.",
+      "They do not change what is already selected. Select filtered adds whatever is still on screen.",
+    ],
+  },
+  rivals: {
+    title: "Rivals",
+    body: [
+      "These names fill {RIVALS}. The first three are the ones that go into the sentence.",
+      "Edit a name, remove it, or add a peer that is not in the default list. The question text in the library updates as you type.",
+    ],
+  },
+  saved: {
+    title: "Saved runs",
+    body: [
+      "A saved run is the question set, the rivals, and the name. Nothing is sent until you choose Run now.",
+      "Open puts that set back into the page. Remove asks you to confirm, so a stray click does not delete it.",
+    ],
+  },
+  "in-run": {
+    title: "In this run",
+    body: [
+      "The count is every question you selected, not a cap. The cost is an estimate for all of them.",
+      "Run now sends them four at a time. Results opens immediately and the bar fills as each batch comes back.",
+    ],
+  },
+  results: {
+    title: "Results",
+    body: [
+      "Each row is one Glance. Open it for the matrix, the answers, the domains, an executive brief, and a question-by-question report.",
+      "Delete asks for the desk password again, and the box is hidden until the desk is unlocked.",
+    ],
+  },
+  progress: {
+    title: "Run progress",
+    body: [
+      "The bar is how many selected questions have an answer back. A run of 18 moves 4, then 8, then 12, and so on.",
+      "If a batch fails, the bar stops and the error is written here. Answers that already came back stay.",
+    ],
+  },
+  desk: {
+    title: "Desk lock",
+    body: [
+      "Anyone can read the library. Only an allowed account can start a live Glance or delete a finished run.",
+      "The check happens on the server. This page never shows the password.",
+    ],
+  },
+  model: {
+    title: "Glance model",
+    body: [
+      "Glance uses ChatGPT only. This choice is which OpenAI model the next run calls. GPT-4.1 is the default.",
+      "Pulse and Dossier stay closed until their keys exist. Changing the model does not turn those plans on.",
+    ],
+  },
+  log: {
+    title: "Desk log",
+    body: [
+      "The log is for the desk admin. It records unlocks, model changes, runs started, and runs deleted on this browser.",
+      "One person is on the desk today. Adding another login is not open yet. When it is, the count and the log will show it.",
+    ],
+  },
+  plans: {
+    title: "Plans",
+    body: [
+      "Glance is ChatGPT, and it is the only plan that can run.",
+      "Pulse adds Gemini and Grok. Dossier adds Perplexity and Claude on top of Pulse. Both wait until those keys are on the server.",
+    ],
+  },
+};
+
+export function GuideButton({ topic, label }: { topic: GuideTopic; label: string }) {
   const setGuide = useApp((s) => s.setGuide);
   return (
-    <button type="button" aria-label={label} title={label} onClick={() => setGuide(topic)} className="inline-grid size-5 place-items-center text-link">
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setGuide(topic);
+      }}
+      className="inline-grid size-5 shrink-0 place-items-center text-link"
+    >
       <Info className="size-4" />
     </button>
   );
@@ -26,17 +193,9 @@ export function GuideTray() {
   const bu = useApp((s) => s.bu);
   const product = productById(productId);
   const unit = scopeOf(bu);
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const weightRef = useRef<HTMLElement>(null);
-  const operatorRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const node = guide === "weight" ? weightRef.current : guide === "operator" ? operatorRef.current : null;
-    node?.scrollIntoView({ block: "start" });
-  }, [guide]);
 
   if (!guide) return null;
-
+  const section = sections[guide];
   const scopeKey = `${productId}:${bu}`;
   const picked = composer.scope === scopeKey ? composer.picked : [];
   const library = [...custom.filter((row) => (bu === "all" ? row.bu !== "advisory" : row.bu === bu)), ...promptsFor(bu, product.id)];
@@ -73,24 +232,19 @@ export function GuideTray() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-muted">GUIDE · {unit.label.toUpperCase()}</p>
-            <h2 className="mt-1 font-serif text-2xl">{pageTitle(path)}</h2>
+            <h2 className="mt-1 font-serif text-2xl">{section.title}</h2>
           </div>
           <button aria-label="Close guide" onClick={() => setGuide(null)} className="grid size-8 place-items-center border border-line">
             <X className="size-4" />
           </button>
         </div>
         <div className="mt-4 space-y-3 text-sm leading-relaxed">
-          {pageBody(path, product.name).map((line) => (
+          {section.body.map((line) => (
             <p key={line}>{line}</p>
           ))}
         </div>
-
-        <section ref={weightRef} className="mt-6 border-t border-line pt-4">
-          <h3 className="font-semibold text-navy">Weight, the Wt column</h3>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Wt is not a score the model gave. It is how much this question should matter when you read a run. Higher means a buyer is closer to a choice.
-          </p>
-          <ul className="mt-3 space-y-3">
+        {guide === "weight" && (
+          <ul className="mt-4 space-y-3">
             {weightGuide.map((item) => (
               <li key={item.n} className="text-sm">
                 <p className="font-semibold text-navy">
@@ -100,104 +254,40 @@ export function GuideTray() {
               </li>
             ))}
           </ul>
-        </section>
-
-        <section ref={operatorRef} className="mt-6 border-t border-line pt-4">
-          <h3 className="font-semibold text-navy">Operator questions</h3>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            {"{RIVALS}"} is a slot, not a company. On Runs, open Rivals and list the peers. The first three names replace the slot when the question is sent.
-          </p>
-          <p className="mt-2 text-sm leading-relaxed">
-            To write one: Add a question, type {"{RIVALS}"} where the peer names go, choose Compare and 4× Head-to-head, and mark it clean unless you are typing a spoken typo.
-          </p>
-          <h4 className="mt-4 text-sm font-semibold text-navy">Already in this pack</h4>
-          <ul className="mt-2 space-y-3">
-            {operators.map((row) => (
-              <li key={row.id} className="border border-line p-3">
-                <p className="text-sm">{row.text}</p>
-                <p className="mt-1 text-xs text-muted">
-                  {row.intent} · {row.weight}× · {row.bu.toUpperCase()}
-                </p>
-                <button className="mt-2 text-sm font-semibold text-link" onClick={() => selectRow(row.id)}>
-                  {picked.includes(row.id) ? "In this run" : "Add to this run"}
-                </button>
-              </li>
-            ))}
-            {operators.length === 0 && <li className="text-sm text-muted">None in {unit.full}.</li>}
-          </ul>
-          <h4 className="mt-4 text-sm font-semibold text-navy">Others that fit {unit.label}</h4>
-          <ul className="mt-2 space-y-3">
-            {ideas.map((idea) => (
-              <li key={idea.text} className="border border-line p-3">
-                <p className="text-sm">{idea.text}</p>
-                <p className="mt-1 text-xs text-muted">{idea.why}</p>
-                <button className="mt-2 text-sm font-semibold text-link" onClick={() => addIdea(idea)}>
-                  Add to library and this run
-                </button>
-              </li>
-            ))}
-            {ideas.length === 0 && <li className="text-sm text-muted">Every suggested operator question for this unit is already in the library.</li>}
-          </ul>
-        </section>
+        )}
+        {guide === "operator" && (
+          <>
+            <h3 className="mt-6 text-sm font-semibold text-navy">Already in this pack</h3>
+            <ul className="mt-2 space-y-3">
+              {operators.map((row) => (
+                <li key={row.id} className="border border-line p-3">
+                  <p className="text-sm">{row.text}</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {row.intent} · {row.weight}× · {row.bu.toUpperCase()}
+                  </p>
+                  <button className="mt-2 text-sm font-semibold text-link" onClick={() => selectRow(row.id)}>
+                    {picked.includes(row.id) ? "In this run" : "Add to this run"}
+                  </button>
+                </li>
+              ))}
+              {operators.length === 0 && <li className="text-sm text-muted">None in {unit.full}.</li>}
+            </ul>
+            <h3 className="mt-4 text-sm font-semibold text-navy">Others that fit {unit.label}</h3>
+            <ul className="mt-2 space-y-3">
+              {ideas.map((idea) => (
+                <li key={idea.text} className="border border-line p-3">
+                  <p className="text-sm">{idea.text}</p>
+                  <p className="mt-1 text-xs text-muted">{idea.why}</p>
+                  <button className="mt-2 text-sm font-semibold text-link" onClick={() => addIdea(idea)}>
+                    Add to library and this run
+                  </button>
+                </li>
+              ))}
+              {ideas.length === 0 && <li className="text-sm text-muted">Every suggested operator question for this unit is already in the library.</li>}
+            </ul>
+          </>
+        )}
       </aside>
     </div>
   );
-}
-
-function pageTitle(path: string) {
-  if (path.startsWith("/dashboard")) return "Dashboard";
-  if (path.startsWith("/companies")) return "Companies";
-  if (path.startsWith("/prompts")) return "Prompts";
-  if (path.startsWith("/runs")) return "Runs";
-  if (path.startsWith("/results")) return "Results";
-  if (path.startsWith("/settings")) return "Settings";
-  if (path.startsWith("/plans")) return "Plans";
-  if (path.startsWith("/contact")) return "Contact";
-  return "Home";
-}
-
-function pageBody(path: string, product: string) {
-  if (path.startsWith("/dashboard")) {
-    return [
-      "The cards are the latest picture for the company and unit you picked. A sample stays until a live Glance replaces it.",
-      "Share of voice counts an answer when JSSI is named, cited, or the first pick. Weight does not change that chart. Use Wt to decide which gap to publish first.",
-    ];
-  }
-  if (path.startsWith("/companies")) {
-    return [
-      "Each row is a peer. Main is the unit where they compete most. The other cells say whether they also show up there.",
-      "All means JSSI as a company. A unit chip limits the map to that business. Advisory is retired and stays grey.",
-    ];
-  }
-  if (path.startsWith("/prompts")) {
-    return [
-      `These are the questions a US buyer might ask about ${product}. Intent is the job of the question. Wt is how heavily to treat a miss. Unit is the business it belongs to.`,
-      "A spoken row is the same question with the typos a voice search makes. Click {RIVALS} in a sentence to see how that slot works.",
-    ];
-  }
-  if (path.startsWith("/runs")) {
-    return [
-      "Groups and Filters are closed until you open them. The selection, the rivals, and the run name stay if you leave this page.",
-      "Save run keeps the set and sends nothing. Run now sends every selected question, four at a time, after the desk is unlocked. Results shows how far the run has got.",
-    ];
-  }
-  if (path.startsWith("/results")) {
-    return [
-      "Open a run for the matrix, the answers, the domains, an executive brief, and a question-by-question report.",
-      "Delete asks for the desk password again. The button is hidden until the desk is unlocked.",
-    ];
-  }
-  if (path.startsWith("/settings")) {
-    return [
-      "The desk lock is who may start a live run. The model list is which ChatGPT model Glance uses. Only OpenAI is connected.",
-      "The change log is visible to the desk admin on this browser. Adding more people is not open yet.",
-    ];
-  }
-  if (path.startsWith("/plans")) {
-    return ["Glance is the live plan. Pulse adds Gemini and Grok. Dossier adds Perplexity and Claude. Those stay closed until their keys exist."];
-  }
-  return [
-    "This asks the questions buyers already ask and scores the answer: cited, named, first pick, or missing. That is AEO.",
-    "GEO is the page on jetsupport.com the answer should have cited. Results turns a gap into that page. Publish it, then run the same Glance.",
-  ];
 }

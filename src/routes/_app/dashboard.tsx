@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { promptsFor } from "@/data/prompts";
 import { VoiceChart } from "@/components/voice-chart";
+import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { sampleVoice, sampleWhen } from "@/lib/sample";
 import { voiceShare } from "@/lib/score";
@@ -24,7 +25,10 @@ function Dashboard() {
       <p className="text-xs font-semibold tracking-[0.18em] text-muted">AEO FOR JSSI · JETSUPPORT.COM</p>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 className="font-serif text-4xl font-medium tracking-tight md:text-5xl">{product.name}</h1>
+          <h1 className="flex items-center gap-2 font-serif text-4xl font-medium tracking-tight md:text-5xl">
+            {product.name}
+            <GuideButton topic="dashboard" label="About the dashboard" />
+          </h1>
           <p className="mt-3 text-base leading-relaxed text-ink">
             Measure whether JSSI is cited, named, or the first pick inside grounded answers for {unit.ask} in the United States — then see which domains the engines trusted.
           </p>
@@ -70,7 +74,10 @@ function Dashboard() {
       <section className="mt-4 rounded-2xl border border-line bg-card p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl">Share of voice</h2>
+            <h2 className="flex items-center gap-2 font-serif text-2xl">
+              Share of voice
+              <GuideButton topic="voice" label="What share of voice means" />
+            </h2>
             <p className="mt-1 text-sm text-muted">Named, cited or recommended — as a share of answers for this run.</p>
           </div>
           <Link to="/results" className="text-sm font-semibold text-link">
