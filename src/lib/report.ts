@@ -77,7 +77,17 @@ export type Report = {
   backlinks: { host: string; count: number; note: string }[];
   brief: string;
   intel: Intel;
-  secondRead: { question: string; same: boolean; primary: string; other: string }[];
+  secondRead: {
+    question: string;
+    same: boolean;
+    primary: string;
+    other: string;
+    primaryAnswer: string;
+    otherAnswer: string;
+    primaryModel: string;
+    otherModel: string;
+    insight: string;
+  }[];
 };
 
 const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
@@ -137,17 +147,19 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     ? plays.slice(0, 6).map((play) => `${play.question} — ${play.reason}`)
     : ["This run holds. Re-run the same questions after the page change and see whether jetsupport.com moved up the source list."];
   const narrative = narrate(you, best, bands, n);
-  const brief = briefText({ run, unitLabel, n, first, named, cited, peersNext, losses: plays.length ? plays.map((play) => ({ text: play.question, intent: play.intent, weight: play.weight, asr: false, reason: play.reason, kind: "Article" as const, url: "" })) : losses });
-  const secondRead = second.map((row) => {
-    const primary = rows.find((item) => item.promptId === row.promptId);
-    const same = Boolean(primary && primary.named === row.named && primary.firstPick === row.firstPick && primary.cited === row.cited);
-    return {
-      question: row.text,
-      same,
-      primary: primary ? (primary.firstPick ? "First pick" : primary.named ? "Named" : "Absent") : "No primary",
-      other: row.firstPick ? "First pick" : row.named ? "Named" : "Absent",
-    };
+  const brief = briefText({
+    run,
+    unitLabel,
+    n,
+    first,
+    named,
+    cited,
+    jobsHeld: intel.jobsHeld,
+    jobsOpen: intel.jobs.filter((job) => job.result !== "empty").length,
+    plays,
+    secondRead: second.map((row) => comparePair(row, rows.find((item) => item.promptId === row.promptId), run.model || "Model 1")),
   });
+  const secondRead = second.map((row) => comparePair(row, rows.find((item) => item.promptId === row.promptId), run.model || "Model 1"));
 
   return {
     runName: run.name || "Glance",
@@ -487,6 +499,29 @@ function narrate(you: Standing, best: Standing | undefined, bands: Band[], n: nu
   return scoreLine;
 }
 
+function comparePair(row: AnswerRow, primary: AnswerRow | undefined, primaryModel: string) {
+  const seat = (item: AnswerRow | undefined) => (!item ? "No answer" : item.firstPick ? "First pick" : item.named ? "Named" : "Absent");
+  const primarySeat = seat(primary);
+  const otherSeat = seat(row);
+  const same = Boolean(primary && primary.named === row.named && primary.firstPick === row.firstPick && primary.cited === row.cited);
+  let insight = "Both models give JSSI the same seat and the same citation. This question is stable.";
+  if (!primary) insight = "The first model has no answer for this question.";
+  else if (primary.named !== row.named) insight = primary.named ? "Only the first model names JSSI. Do not brief the model that leaves it out." : "Only the second model names JSSI. Do not brief the model that leaves it out.";
+  else if (primary.cited !== row.cited) insight = primary.cited ? "Both name JSSI. Only the first model cites jetsupport.com." : "Both name JSSI. Only the second model cites jetsupport.com.";
+  else if (primary.firstPick !== row.firstPick) insight = "They do not agree who the buyer should choose. Treat this question as unsettled.";
+  return {
+    question: row.text,
+    same,
+    primary: primarySeat,
+    other: otherSeat,
+    primaryAnswer: primary?.answer ?? "",
+    otherAnswer: row.answer,
+    primaryModel,
+    otherModel: row.engine || "Model 2",
+    insight,
+  };
+}
+
 function briefText(input: {
   run: Analysis;
   unitLabel: string;
@@ -494,17 +529,24 @@ function briefText(input: {
   first: number;
   named: number;
   cited: number;
-  peersNext: PeerNote[];
-  losses: Loss[];
+  jobsHeld: number;
+  jobsOpen: number;
+  plays: Play[];
+  secondRead: Report["secondRead"];
 }) {
-  const who = input.peersNext.filter((p) => p.tookBuy > 0).slice(0, 3);
-  const lost = input.losses.slice(0, 5);
+  const pages = input.plays.slice(0, 4);
+  const split = input.secondRead.filter((row) => !row.same);
   return [
-    `Get JSSI cited with an owned URL on ${input.unitLabel} questions.`,
-    `First pick ${input.first}/${input.n} · in the answer ${input.named}/${input.n} · owned URL ${input.cited}/${input.n}`,
-    input.run.model ? `Engine: ${input.run.model}.` : "",
-    who.length ? `Who beat you: ${who.map((p) => `${p.name} (buy on ${p.tookBuy})`).join("; ")}.` : "No peer took an explicit buy in this run.",
-    lost.length ? `Questions to answer: ${lost.map((l) => l.text).join(" · ")}` : "",
+    `${input.run.name || "Glance"} · ${input.unitLabel} · ${input.run.model || "ChatGPT"}`,
+    `Buyer jobs held ${input.jobsHeld} of ${input.jobsOpen}. In the answer ${input.named}/${input.n}. Owned URL ${input.cited}/${input.n}. First pick ${input.first}/${input.n}.`,
+    pages.length ? "Write these pages, in this order. The title is the question." : "No page is required from the answers in hand.",
+    ...pages.map((play, index) => `${index + 1}. ${play.question}\n   ${play.reason}\n   ${play.steps[1] ?? ""}`),
+    input.secondRead.length
+      ? split.length
+        ? `Two models were asked. They disagree on ${split.length} of ${input.secondRead.length}. Do not brief a split question as the market.`
+        : `Two models were asked. They agree on all ${input.secondRead.length}. The finding is stable.`
+      : "",
+    ...split.slice(0, 4).map((row) => `- ${row.question}: ${row.insight}`),
   ]
     .filter(Boolean)
     .join("\n");

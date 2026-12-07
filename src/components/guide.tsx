@@ -123,8 +123,17 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   results: {
     title: "Results",
     body: [
-      "Each row is one Glance. Open it for the matrix, the answers, the domains, an executive brief, and a question-by-question report.",
+      "Each row is one Glance. Open it for the jobs, the two-model compare, and the pages to write.",
       "Delete asks for the desk password again, and the box is hidden until the desk is unlocked.",
+    ],
+  },
+  reading: {
+    title: "How a result is read",
+    body: [
+      "Citing GE, Pratt, Rolls-Royce or Honeywell is not a loss. They publish the fact sheet. A shared seat is JSSI named beside the OEM, with the condition said: independent, Tip-to-Tail, or the funds transfer at sale.",
+      "It is a loss only when JSSI is closed out, or a sentence contradicts the truth card. JSSI is not a manufacturer, not an insurer, and does not win by being cheaper. Traxxall is tracking, not an hourly program. Conklin compares aircraft, not programs. Aviation Capital is not a bank. Advisory is retired.",
+      "An engine program is chosen once, at acquisition, and it stays. A lookup is not that decision.",
+      "The desk reads the sentences it already has. It does not open the cited pages and re-check them. A long answer can still be wrong. Where two models disagree, do not brief either one as the market.",
     ],
   },
   progress: {

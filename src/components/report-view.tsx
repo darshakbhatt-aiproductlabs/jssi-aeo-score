@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis }
 import { buildReport, type Report } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { probeSite } from "@/lib/site.functions";
-import { TRUTH } from "@/lib/intelligence";
+import { GuideButton } from "@/components/guide";
 import type { Analysis } from "@/lib/store";
 
 export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; mode: "executive" | "detailed" }) {
@@ -64,14 +64,15 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       )}
 
       <section className="bg-card p-5">
-        <p className="text-xs font-semibold tracking-[0.18em] text-muted">HOW THIS IS READ</p>
+        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-muted">
+          HOW THIS IS READ
+          <GuideButton topic="reading" label="How a result is read" />
+        </p>
         <h2 className="mt-2 font-serif text-3xl">
           {report.intel.jobsHeld} of {report.intel.jobs.filter((job) => job.result !== "empty").length || 0} buyer jobs held
-          {report.intel.jobsWon > 0 ? `, ${report.intel.jobsWon} of them exclusive` : ""}
-          {report.intel.wrong > 0 ? `. ${report.intel.wrong} claim${report.intel.wrong === 1 ? "" : "s"} contradict the truth card.` : "."}
+          {report.intel.jobsWon > 0 ? `, ${report.intel.jobsWon} exclusive` : ""}
+          {report.intel.wrong > 0 ? `. ${report.intel.wrong} false` : ""}
         </h2>
-        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{report.intel.method}</p>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">The desk reads the sentences it already has. It checks the truth card, the seat next to the OEM, and whether the argument fits the person who asked. It does not open the cited pages and re-check them. A long answer can still be wrong.</p>
         <div className="mt-5 grid gap-3 md:grid-cols-2">
           {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
             <article key={job.id} className="border border-line bg-rail p-4">
@@ -88,45 +89,84 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
 
       {report.secondRead.length > 0 && (
         <section className="bg-card p-5">
-          <h2 className="font-serif text-2xl">Same question, second model</h2>
-          <p className="mt-1 text-sm text-muted">Both calls used OpenAI. Gemini and Grok are not connected, so this is not a second engine. Where they disagree, do not brief either one as the market.</p>
-          <ul className="mt-3 space-y-2 text-sm">
-            {report.secondRead.slice(0, mode === "executive" ? 4 : 12).map((row) => (
-              <li key={row.question}>
-                <span className={row.same ? "text-success" : "text-brass"}>{row.same ? "Agree" : "Disagree"}.</span> {row.primary} on the first model, {row.other} on the second. {row.question}
-              </li>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            Model against model
+            <GuideButton topic="reading" label="How a disagreement is read" />
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            {report.secondRead.filter((row) => !row.same).length} of {report.secondRead.length} questions split. A split is not the market.
+          </p>
+          <div className="mt-4 space-y-4">
+            {[...report.secondRead].sort((a, b) => Number(a.same) - Number(b.same)).slice(0, mode === "executive" ? 4 : 12).map((row) => (
+              <article key={row.question} className="border border-line p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-semibold text-navy">{row.question}</h3>
+                  <span className={row.same ? "text-sm text-success" : "text-sm text-brass"}>{row.same ? "Agree" : "Split"}</span>
+                </div>
+                <p className="mt-2 text-sm">{row.insight}</p>
+                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                  <AnswerPane label={row.primaryModel} seat={row.primary} text={row.primaryAnswer} />
+                  <AnswerPane label={row.otherModel} seat={row.other} text={row.otherAnswer} />
+                </div>
+              </article>
             ))}
-          </ul>
+          </div>
         </section>
       )}
 
       <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">Claims in the answers</h2>
-        <ul className="mt-3 space-y-3">
-          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive").slice(0, mode === "executive" ? 4 : 12).map((claim) => (
-            <li key={`${claim.question}-${claim.verdict}-${claim.sentence}`} className="border-t border-line pt-3 text-sm">
-              <p className="text-xs font-semibold tracking-wide text-faint">{claim.verdict}</p>
-              <p className="mt-1 text-navy">{claim.sentence}</p>
-              <p className="mt-1">{claim.note}</p>
-              <p className="mt-1 text-muted">{claim.question}</p>
-            </li>
+        <h2 className="font-serif text-2xl">Claims</h2>
+        <div className="mt-3 space-y-3">
+          {groupedClaims(report.intel.claims.filter((claim) => claim.verdict !== "exclusive")).slice(0, mode === "executive" ? 4 : 10).map((group) => (
+            <article key={group.question} className="border border-line p-4">
+              <h3 className="font-semibold text-navy">{group.question}</h3>
+              <ul className="mt-3 space-y-3">
+                {group.items.map((claim) => (
+                  <li key={`${claim.verdict}-${claim.sentence}`}>
+                    <span className="text-xs font-semibold tracking-wide text-faint">{verdictLabel(claim.verdict)}</span>
+                    <p className="mt-1 text-sm">{claim.note}</p>
+                    {claim.sentence && claim.sentence !== "JSSI is not in the answer." && (
+                      <p className="mt-1 border-l-2 border-line pl-3 text-sm text-muted">{claim.sentence}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </article>
           ))}
           {report.intel.claims.filter((claim) => claim.verdict !== "exclusive").length === 0 && (
-            <li className="text-sm text-muted">No contradicted claim, no rival buy, and no missing source in the answers in hand.</li>
+            <p className="text-sm text-muted">No contradicted claim and no missing source in the answers in hand.</p>
           )}
-        </ul>
+        </div>
       </section>
 
       <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">Who the model trusted</h2>
-        <ul className="mt-3 space-y-2 text-sm">
-          {report.intel.trusted.length === 0 && <li className="text-muted">No URL was attached. A mention with no host is not a citation.</li>}
-          {report.intel.trusted.map((host) => (
-            <li key={host.host}>
-              <span className="font-semibold text-navy">{host.host}</span> · {host.role} · {host.count}. {host.matters}
-            </li>
-          ))}
-        </ul>
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+          Who the model trusted
+          <GuideButton topic="sources" label="What the source labels mean" />
+        </h2>
+        <table className="mt-3 w-full text-left text-sm">
+          <thead className="text-xs tracking-wide text-faint">
+            <tr>
+              <th className="py-2 font-semibold">Host</th>
+              <th className="py-2 font-semibold">Role</th>
+              <th className="py-2 font-semibold">Times</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.intel.trusted.length === 0 && (
+              <tr>
+                <td colSpan={3} className="py-2 text-muted">No URL was attached.</td>
+              </tr>
+            )}
+            {report.intel.trusted.map((host) => (
+              <tr key={host.host} className="border-t border-line">
+                <td className="py-2 pr-3 font-semibold text-navy">{host.host}</td>
+                <td className="py-2 pr-3">{host.role}</td>
+                <td className="py-2">{host.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
       <section className="bg-card p-5">
@@ -152,20 +192,6 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           <Kpi label="Weighted score" value={String(report.you.score)} />
         </div>
       </section>
-
-      {mode === "detailed" && (
-        <section className="bg-card p-5">
-          <h2 className="font-serif text-2xl">Truth card</h2>
-          <p className="mt-1 text-sm text-muted">What a sentence is checked against. Sitting beside Pratt or GE is not a failure on this card.</p>
-          <ul className="mt-3 space-y-2 text-sm">
-            {TRUTH.map((line) => (
-              <li key={line.line}>
-                <span className="font-semibold text-navy">{line.unit}.</span> {line.line}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section className="bg-card p-5">
         <h2 className="font-serif text-2xl">Mention math</h2>
@@ -359,7 +385,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
 
       <section className="bg-card p-5">
         <h2 className="font-serif text-2xl">Copy this brief</h2>
-        <p className="mt-1 text-sm text-muted">Paste-ready. We do not invent a URL the model did not cite.</p>
+        <p className="mt-1 text-sm text-muted">The pages to write, and where the two models split. Paste it as it is.</p>
         <pre className="mt-3 whitespace-pre-wrap border border-line bg-rail p-4 text-sm leading-relaxed">{report.brief}</pre>
       </section>
     </div>
@@ -421,6 +447,40 @@ function QuestionChart({ report }: { report: Report }) {
       </div>
     </div>
   );
+}
+
+function AnswerPane({ label, seat, text }: { label: string; seat: string; text: string }) {
+  const short = text.length > 320 ? `${text.slice(0, 318)}…` : text;
+  return (
+    <div className="bg-rail p-3">
+      <p className="text-xs font-semibold tracking-wide text-faint">{label} · {seat}</p>
+      <p className="mt-2 text-sm leading-relaxed">{short || "No answer."}</p>
+    </div>
+  );
+}
+
+function verdictLabel(verdict: string) {
+  const labels: Record<string, string> = {
+    absent: "Not in the answer",
+    shared: "Shared seat",
+    "shared-thin": "Seat, condition missing",
+    "source-gap": "No owned URL",
+    "closed-out": "Closed out",
+    wrong: "False",
+    "wrong-argument": "Wrong argument",
+    seated: "Named only",
+  };
+  return labels[verdict] ?? verdict;
+}
+
+function groupedClaims<T extends { question: string }>(claims: T[]) {
+  const groups: { question: string; items: T[] }[] = [];
+  for (const claim of claims) {
+    const found = groups.find((group) => group.question === claim.question);
+    if (found) found.items.push(claim);
+    else groups.push({ question: claim.question, items: [claim] });
+  }
+  return groups;
 }
 
 function Kpi({ label, value }: { label: string; value: string }) {

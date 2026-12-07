@@ -42,6 +42,7 @@ export type GuideTopic =
   | "saved"
   | "in-run"
   | "results"
+  | "reading"
   | "progress"
   | "sources"
   | "desk"
