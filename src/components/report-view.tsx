@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { buildReport, type Report } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { probeSite } from "@/lib/site.functions";
@@ -222,11 +222,41 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
 
       <section className="bg-card p-5">
         <h2 className="font-serif text-2xl">What to do next</h2>
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed">
-          {report.actions.map((line) => (
-            <li key={line}>{line}</li>
+        <p className="mt-1 text-sm text-muted">Each item is one question. The test is that question, not the average.</p>
+        <p className="mt-2 text-sm leading-relaxed">
+          {site === "checking" && "Checking https://jetsupport.com/llms.txt."}
+          {site === "yes" && "llms.txt is on jetsupport.com. The model did not need to cite the file. It needs the file to list the page for each question below. llm.txt is not the file models look for."}
+          {site === "no" && "llms.txt is not on jetsupport.com, and llm.txt is not either. Models look for https://jetsupport.com/llms.txt. Publish it with one line per page below. The file does not answer the question. The page does."}
+        </p>
+        <div className="mt-4 space-y-4">
+          {report.plays.slice(0, mode === "executive" ? 3 : 8).map((play) => (
+            <article key={play.question} className="border border-line p-4">
+              <p className="text-xs font-semibold tracking-wide text-faint">{play.intent} · {play.weight}× · {play.yourRank ? `your source rank ${play.yourRank}` : "not a source"}</p>
+              <h3 className="mt-1 font-serif text-xl text-navy">{play.question}</h3>
+              <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
+              {play.ahead.length > 0 && (
+                <p className="mt-2 text-sm">
+                  Trumps you here: {play.ahead.map((seat) => `${seat.host} (source rank ${seat.rank}, ${seat.kind})`).join("; ")}.
+                </p>
+              )}
+              <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
+                {play.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </article>
           ))}
-        </ol>
+          {report.plays.length === 0 && <p className="text-sm text-muted">No question in this run needs a page. jetsupport.com was source rank 1 where it was the answer.</p>}
+        </div>
+      </section>
+
+      <section className="bg-card p-5">
+        <h2 className="font-serif text-2xl">Where the sources came from</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          A source is a page the model searched and chose to attach. Rank 1 is the first host it kept. It is not a backlink on your site. A host trumps you on a question when it is attached and jetsupport.com is missing or later in that list.
+        </p>
+        <SourceChart report={report} />
+        <QuestionChart report={report} />
       </section>
 
       {(mode === "detailed" || report.peers.length > 0) && (
@@ -332,6 +362,63 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         <p className="mt-1 text-sm text-muted">Paste-ready. We do not invent a URL the model did not cite.</p>
         <pre className="mt-3 whitespace-pre-wrap border border-line bg-rail p-4 text-sm leading-relaxed">{report.brief}</pre>
       </section>
+    </div>
+  );
+}
+
+function SourceChart({ report }: { report: Report }) {
+  const topOther = report.domains.find((row) => row.kind !== "Owned")?.host;
+  const data = report.domains.slice(0, 8).map((row) => ({
+    name: row.host,
+    count: row.count,
+    fill: row.kind === "Owned" ? "#162852" : row.host === topOther ? "#629CCD" : "#9aa5b2",
+  }));
+  if (!data.length) return <p className="mt-3 text-sm text-muted">This run attached no URL, so there is no source rank yet.</p>;
+  return (
+    <div className="mt-4 h-64">
+      <div className="h-56">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ left: 8, right: 8, top: 8, bottom: 0 }}>
+            <CartesianGrid horizontal={false} stroke="#e1e5ea" />
+            <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={12} />
+            <YAxis type="category" dataKey="name" width={150} stroke="#6b7785" fontSize={12} />
+            <Bar dataKey="count" barSize={10}>
+              {data.map((row) => (
+                <Cell key={row.name} fill={row.fill} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="text-xs text-muted">
+        <span className="mr-3 inline-block h-2 w-3 bg-navy align-middle" /> Your domain
+        <span className="mr-3 ml-4 inline-block h-2 w-3 bg-[#629CCD] align-middle" /> Host cited most often besides you
+        <span className="ml-4 inline-block h-2 w-3 bg-[#9aa5b2] align-middle" /> Other hosts
+        <span className="ml-3">Times the model attached the host.</span>
+      </p>
+    </div>
+  );
+}
+
+function QuestionChart({ report }: { report: Report }) {
+  const data = report.plays.slice(0, 6).map((play) => ({
+    name: play.question.length > 36 ? `${play.question.slice(0, 34)}…` : play.question,
+    ahead: play.ahead.length,
+  }));
+  if (!data.length) return null;
+  return (
+    <div className="mt-6 h-64">
+      <p className="text-sm font-semibold text-navy">Hosts ahead of you, by question</p>
+      <div className="mt-2 h-52">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 40 }}>
+            <CartesianGrid vertical={false} stroke="#e1e5ea" />
+            <XAxis dataKey="name" interval={0} angle={-25} textAnchor="end" height={70} stroke="#6b7785" fontSize={11} />
+            <YAxis allowDecimals={false} stroke="#6b7785" fontSize={12} />
+            <Bar dataKey="ahead" fill="#162852" barSize={18} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }

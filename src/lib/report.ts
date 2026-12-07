@@ -39,6 +39,17 @@ export type Loss = {
   url: string;
 };
 
+export type Play = {
+  question: string;
+  intent: string;
+  weight: number;
+  reason: string;
+  steps: string[];
+  sources: { host: string; kind: string; url: string; rank: number }[];
+  yourRank: number | null;
+  ahead: { host: string; kind: string; rank: number }[];
+};
+
 export type Report = {
   runName: string;
   engine: string;
@@ -61,6 +72,7 @@ export type Report = {
   ownedUrls: { url: string; question: string }[];
   losses: Loss[];
   actions: string[];
+  plays: Play[];
   articles: { title: string; url: string; why: string }[];
   backlinks: { host: string; count: number; note: string }[];
   brief: string;
@@ -69,7 +81,7 @@ export type Report = {
 };
 
 const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
-const STOP = new Set(["program", "service", "services", "aviation", "maintenance", "engine", "engines", "parts", "financial", "international", "executive", "aircraft", "assurance", "cost", "group", "care"]);
+const STOP = new Set(["program", "service", "services", "aviation", "maintenance", "engine", "engines", "parts", "financial", "international", "executive", "aircraft", "assurance", "cost", "group", "care", "technical", "institute", "universal", "training", "school", "university"]);
 
 const BANDS: { label: string; weight: number; intents: string[] }[] = [
   { label: "Compare — who should I choose", weight: 4, intents: ["Compare"] },
@@ -119,10 +131,13 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
           ? "A peer site took the source slot. Answer the same question on jetsupport.com so the model does not have to rent this host."
           : "Trade press is being quoted. A dated page of yours, in the same wording, is the page they should cite instead.",
     }));
-  const actions = actionLines(you, best, bands, losses, cited, n);
-  const narrative = narrate(you, best, bands, n);
-  const brief = briefText({ run, unitLabel, n, first, named, cited, peersNext, losses });
   const intel = analyzeRun(rows, run.rivals);
+  const plays = buildPlays(rows, intel.claims);
+  const actions = plays.length
+    ? plays.slice(0, 6).map((play) => `${play.question} — ${play.reason}`)
+    : ["This run holds. Re-run the same questions after the page change and see whether jetsupport.com moved up the source list."];
+  const narrative = narrate(you, best, bands, n);
+  const brief = briefText({ run, unitLabel, n, first, named, cited, peersNext, losses: plays.length ? plays.map((play) => ({ text: play.question, intent: play.intent, weight: play.weight, asr: false, reason: play.reason, kind: "Article" as const, url: "" })) : losses });
   const secondRead = second.map((row) => {
     const primary = rows.find((item) => item.promptId === row.promptId);
     const same = Boolean(primary && primary.named === row.named && primary.firstPick === row.firstPick && primary.cited === row.cited);
@@ -156,6 +171,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     ownedUrls,
     losses,
     actions,
+    plays,
     articles,
     backlinks,
     brief,
@@ -366,19 +382,87 @@ function domainCounts(rows: AnswerRow[]) {
   return [...map.values()].sort((a, b) => b.count - a.count);
 }
 
-function actionLines(you: Standing, best: Standing, bands: Band[], losses: Loss[], cited: number, n: number) {
-  const lines: string[] = [];
-  const compare = bands.find((b) => b.label.startsWith("Compare"));
-  if (compare && compare.firstPick < compare.questions) {
-    lines.push(`Head-to-head: first pick ${compare.firstPick} of ${compare.questions}. A rival was the buy on the rest. Write those comparisons. A win on a cost lookup does not cover them.`);
+function buildPlays(rows: AnswerRow[], claims: Intel["claims"]): Play[] {
+  const plays: Play[] = [];
+  for (const row of rows) {
+    const sources = sourceSeats(row);
+    const yours = sources.find((seat) => seat.kind === "Owned");
+    const yourRank = yours?.rank ?? null;
+    const ahead = yourRank ? sources.filter((seat) => seat.rank < yourRank) : sources;
+    const claim = claims.find((item) => item.question === row.text && item.verdict !== "exclusive" && item.verdict !== "shared");
+    const bad = claim && ["wrong", "wrong-argument", "closed-out", "shared-thin"].includes(claim.verdict);
+    const held = Boolean(yours) && yourRank === 1 && !row.missing && !bad;
+    if (held) continue;
+    const reason = playReason(row, claim, ahead, yourRank);
+    plays.push({
+      question: row.text,
+      intent: row.intent,
+      weight: row.weight,
+      reason,
+      steps: playSteps(row, ahead, yourRank),
+      sources,
+      yourRank,
+      ahead: ahead.map((seat) => ({ host: seat.host, kind: seat.kind, rank: seat.rank })),
+    });
   }
-  const citation = losses.filter((l) => l.kind === "Citation").length;
-  if (citation) lines.push(`${citation} ${citation === 1 ? "answer names" : "answers name"} JSSI with no jetsupport.com URL. The next job is the page, not another brand line.`);
-  if (cited === 0 && n) lines.push("No owned URL in this run. Until jetsupport.com is the source, share of voice is a mention, not a citation.");
-  const spoken = losses.filter((l) => l.asr).length;
-  if (spoken) lines.push(`${spoken} spoken-typo ${spoken === 1 ? "question was" : "questions were"} missed. The page has to match how a buyer says it, not only the clean sentence.`);
-  if (!lines.length && you.score >= best.score) lines.push("This run holds. Re-run after the next page change, on the same questions, and see whether the citation moved.");
-  return lines.slice(0, 4);
+  return plays.sort((a, b) => b.weight - a.weight || b.ahead.length - a.ahead.length);
+}
+
+function sourceSeats(row: AnswerRow) {
+  const seen = new Set<string>();
+  const seats: Play["sources"] = [];
+  for (const url of row.sources) {
+    const host = hostOf(url);
+    if (!host || seen.has(host)) continue;
+    seen.add(host);
+    seats.push({ host, kind: sourceKind(url), url, rank: seats.length + 1 });
+  }
+  return seats;
+}
+
+function playReason(
+  row: AnswerRow,
+  claim: Intel["claims"][number] | undefined,
+  ahead: Play["sources"],
+  yourRank: number | null,
+) {
+  if (claim && ["wrong", "wrong-argument", "closed-out", "shared-thin"].includes(claim.verdict)) return `Core reason: ${claim.note}`;
+  if (row.missing) return "Core reason: JSSI is not in the answer. The model answered from other pages. This is absence, not a close loss.";
+  if (!yourRank) {
+    const lead = ahead[0];
+    return lead
+      ? `Core reason: JSSI is in the sentence and not in the sources. ${lead.host} is source rank 1 (${lead.kind}). The mention is not a citation.`
+      : "Core reason: JSSI may be named, and no URL was attached. There is no source to outrank until a page exists.";
+  }
+  return `Core reason: jetsupport.com is source rank ${yourRank}. ${ahead.map((seat) => seat.host).join(", ")} ${ahead.length === 1 ? "was kept" : "were kept"} ahead of it.`;
+}
+
+function playSteps(row: AnswerRow, ahead: Play["sources"], yourRank: number | null) {
+  const title = articleTitle(row.text);
+  const line = mustSay(row);
+  return [
+    `Publish one page. Title it with the question, word for word: “${title}”.`,
+    `The first paragraph has to say this, and nothing softer: ${line}`,
+    ahead.length
+      ? `On this question the model kept these pages, in this order: ${ahead.map((seat) => `${seat.rank}. ${seat.host} (${seat.kind}) ${seat.url}`).join(" · ")}. A source is a page the model searched and chose to attach. It is not a link you bought. They trump you because they already answered this wording.`
+      : "No URL was attached. There is no host to chase and no backlink that fixes it. The page is the whole job.",
+    yourRank
+      ? `jetsupport.com is already source rank ${yourRank}. The next run should move it ahead of ${ahead[0]?.host ?? "the page in front"}.`
+      : "jetsupport.com has no source rank on this question. You were not in the set the model kept.",
+    "Add that page as one line in https://jetsupport.com/llms.txt. Models look for llms.txt, not llm.txt. The file only points at the page. It does not answer the question.",
+    "Re-run this exact question. It is done only when jetsupport.com is attached and the first paragraph above is in the answer.",
+  ];
+}
+
+function mustSay(row: AnswerRow) {
+  if (row.intent === "Compare" || row.intent === "Best of") return "JSSI is independent of the manufacturer. It can cover engines, airframe and APU together. An engine program’s funds normally transfer with the aircraft. Do not say it wins by being cheaper.";
+  if (row.intent === "AOG") return "Who is called, what is shipped, and that this is not the manufacturer’s desk. For a part, say whether it is in stock, the tag, and when it ships.";
+  if (row.intent === "Transfer") return "An engine program is normally perpetual and the funds transfer with the aircraft. Airframe coverage is a term, usually five or ten years.";
+  if (row.intent === "Trust") return "JSSI does not build the engine. The manufacturer still supports it. The program is who plans the event and who pays.";
+  if (row.intent === "Cost") return "If the number is an aircraft cost, say it comes from Conklin, not from a program rate. If it is a program, publish the basis. Do not say JSSI is the cheapest.";
+  if (row.persona === "technician") return "In stock, the tag, and when it ships. Do not open with the hourly program.";
+  if (row.persona === "broker") return "The fact that makes a broker look informed. Do not ask them to sell JSSI.";
+  return "Answer the question in the first paragraph, name the business unit, and do not open with a slogan.";
 }
 
 function narrate(you: Standing, best: Standing | undefined, bands: Band[], n: number) {
