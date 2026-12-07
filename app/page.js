@@ -1,45 +1,55 @@
 import { defaultPrompts } from '../data/prompts';
 
 export default function Home() {
-  return (
-    <div style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 1200, margin: '0 auto', padding: 20 }}>
-      <h1>JSSI AEO Score</h1>
-      <p style={{ fontSize: 18, color: '#555' }}>
-        When operators, DOMs, brokers, and owners ask ChatGPT or other LLMs about business jet maintenance programs, is JSSI in the answer?
-      </p>
-      <p>
-        Modeled after the Pramaan app for health insurance AEO. Runs buyer questions extracted from JSSI marketing personas (Profound Implications prompt clusters) plus ASR typos and related queries. LLM calls use US location context.
-      </p>
+  const compareCount = defaultPrompts.filter(p => p.intent === 'compare').length;
+  const asrCount = defaultPrompts.filter(p => p.asr).length;
 
-      <div style={{ display: 'flex', gap: 20, marginTop: 30 }}>
-        <div style={{ flex: 1, border: '1px solid #ddd', padding: 16, borderRadius: 8 }}>
-          <h2>Default Question Pack</h2>
-          <p>{defaultPrompts.length} prompts covering compare, cost, transfer, AOG, parts, reputation, and ASR variants.</p>
-          <ul style={{ maxHeight: 400, overflow: 'auto' }}>
-            {defaultPrompts.map(p => (
-              <li key={p.id} style={{ marginBottom: 8 }}>
-                <strong>{p.intent}</strong> {p.asr && <span style={{ color: 'orange' }}>(ASR)</span>}: {p.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div style={{ flex: 1, border: '1px solid #ddd', padding: 16, borderRadius: 8 }}>
-          <h2>How to Run</h2>
-          <ol>
-            <li>Set API keys in Vercel environment variables (OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY, XAI_API_KEY, PERPLEXITY_API_KEY).</li>
-            <li>Calls include US user location in system prompt so answers reflect US market perspective.</li>
-            <li>Scoring: cited (with URL), named on shortlist, first-pick recommendation, or missing. Weighted by intent (compare 4x, best-of 3x, etc.).</li>
-            <li>Sources categorized: owned (jetsupport.com), competitor, aggregator, regulator, news.</li>
-          </ol>
-          <p><a href="/runs">Go to Runs →</a></p>
-          <p><a href="/results">View Sample Results →</a></p>
+  return (
+    <div className="container">
+      <div className="hero">
+        <h1>Is JSSI in the answer?</h1>
+        <p>
+          When DOMs, owners, brokers, and MROs ask ChatGPT about business jet maintenance programs,
+          does JSSI get cited, named, or recommended? This tool runs the exact questions from the
+          marketing personas guide and scores the responses.
+        </p>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <a href="/runs" className="btn">Start a Run</a>
+          <a href="/prompts" className="btn btn-secondary">View Prompt Pack</a>
         </div>
       </div>
 
-      <div style={{ marginTop: 40 }}>
-        <h2>Context</h2>
-        <p>Built from JSSI internal explainer and Marketing Personas Guide (July 2026). Target: mid to large cabin business jets. JSSI is the largest independent HCM provider (Tip-to-Tail, any OEM). Competitors: OEM programs (OnPoint, CorporateCare, MSP, ESP), EAP, tracking (CAMP, Veryon), etc.</p>
-        <p>Location for LLM API calls: US (to match primary market concentration).</p>
+      <div className="grid">
+        <div className="card">
+          <h2>Prompt Pack</h2>
+          <p><strong>{defaultPrompts.length}</strong> questions extracted from Profound Implications clusters across all five personas, plus ASR typos and related queries.</p>
+          <p style={{ marginTop: 12 }}>
+            <span className="intent">Compare {compareCount}</span>
+            <span className="asr">{asrCount} ASR</span>
+          </p>
+        </div>
+        <div className="card">
+          <h2>Scoring</h2>
+          <p>Cited with URL · Named on shortlist · First-pick recommendation · Missing. Weighted by intent (compare 4×, best-of 3×, trust 2×, cost 1×).</p>
+        </div>
+        <div className="card">
+          <h2>US Location</h2>
+          <p>Every LLM call includes US user context so answers reflect the primary market (65% of the global business jet fleet).</p>
+        </div>
+        <div className="card">
+          <h2>Models</h2>
+          <p>Glance uses OpenAI (live with your key). Pulse and Dossier modes are ready for Gemini, Claude, Grok, and Perplexity the same way Pramaan does.</p>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 24 }}>
+        <h2>Context from the personas</h2>
+        <p>
+          Built from the JSSI internal explainer and Marketing Personas Guide (July 2026). 
+          Target is mid-to-large cabin business jets. JSSI is the largest independent HCM provider 
+          with Tip-to-Tail coverage across any OEM. Competitors include GE OnPoint, Rolls-Royce CorporateCare, 
+          Honeywell MSP, Pratt & Whitney ESP, EAP, CAMP, Veryon, and the airframe programs.
+        </p>
       </div>
     </div>
   );
