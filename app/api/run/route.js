@@ -1,11 +1,20 @@
 import OpenAI from 'openai';
 import { defaultPrompts } from '../../../data/prompts';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-
 export async function POST(request) {
   const { promptIds, mode } = await request.json();
   const prompts = defaultPrompts.filter(p => promptIds.includes(p.id));
+
+  if (!process.env.OPENAI_API_KEY) {
+    return Response.json({
+      mode,
+      error: 'OPENAI_API_KEY is not set. Add it in Vercel Environment Variables for live runs.',
+      results: prompts.map(p => ({ id: p.id, text: p.text, missing: true, demo: true })),
+      location: 'US'
+    }, { status: 200 });
+  }
+
+  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
   const results = [];
 
@@ -22,9 +31,7 @@ export async function POST(request) {
         temperature: 0.3,
       });
 
-      const answer = completion.choices[0].message.content;
-      // Simple scoring heuristic
-      const lower = answer.toLowerCase();
+      const answer = completion.choices[0].message.content || '';
       const cited = /jetsupport\.com|jssi\.com|https?:\/\/[^\s]*jssi/i.test(answer);
       const named = /jssi|jet support/i.test(answer);
       const firstPick = /recommend.*jssi|best.*jssi|choose jssi|jssi is the/i.test(answer);
