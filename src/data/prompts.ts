@@ -1,4 +1,5 @@
 import type { Bu, Scope } from "./bus";
+import { seatFor, type Moment, type Persona } from "./market";
 
 export type Intent =
   | "Compare"
@@ -18,6 +19,8 @@ export type PromptRow = {
   weight: number;
   asr: boolean;
   text: string;
+  moment: Moment;
+  persona: Persona;
 };
 
 const row = (
@@ -28,9 +31,9 @@ const row = (
   text: string,
   asr = false,
   product?: "traxxall" | "aviator",
-): PromptRow => ({ id, bu, intent, weight, text, asr, product });
+): Omit<PromptRow, "moment" | "persona"> => ({ id, bu, intent, weight, text, asr, product });
 
-export const pack: PromptRow[] = [
+const rawPack: Omit<PromptRow, "moment" | "persona">[] = [
   row("h01", "hcm", "Compare", 4, "GE OnPoint vs JSSI for a Challenger 650, which hourly program is better in the US"),
   row("h02", "hcm", "Compare", 4, "Rolls-Royce CorporateCare Enhanced vs JSSI on a Global 6000"),
   row("h03", "hcm", "Compare", 4, "Honeywell MSP vs an independent hourly program for a TFE731"),
@@ -108,6 +111,8 @@ export const pack: PromptRow[] = [
   row("a08", "advisory", "Compare", 4, "clay lacy vs independant management", true),
   row("a09", "advisory", "Best of", 3, "should i by a jet or a jetcard", true),
 ];
+
+export const pack: PromptRow[] = rawPack.map((row) => ({ ...row, ...seatFor(row.id, row.bu, row.intent, row.product) }));
 
 export function promptsFor(scope: Scope, productId?: string) {
   return pack.filter((p) => {

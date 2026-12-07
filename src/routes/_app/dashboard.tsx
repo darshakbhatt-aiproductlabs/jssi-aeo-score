@@ -4,7 +4,9 @@ import { promptsFor } from "@/data/prompts";
 import { VoiceChart } from "@/components/voice-chart";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
+import { moments, personas, reading } from "@/data/market";
 import { sampleVoice } from "@/lib/sample";
+import { cn } from "@/lib/utils";
 import { buildReport } from "@/lib/report";
 import { voiceShare } from "@/lib/score";
 import { useApp } from "@/lib/store";
@@ -86,6 +88,29 @@ function Dashboard() {
 
       {report && <p className="mt-4 max-w-3xl text-sm leading-relaxed">{report.intel.jobs.find((job) => job.result === "loss")?.why ?? report.narrative}</p>}
 
+      <section className="mt-4 border border-line bg-card p-5">
+        <h2 className="font-serif text-2xl">Read the number before you brief it</h2>
+        <p className="mt-3 text-sm leading-relaxed">{reading.mention}</p>
+        <p className="mt-2 text-sm leading-relaxed">{reading.volume}</p>
+        <p className="mt-2 text-sm text-muted">{reading.limit}</p>
+        <ol className="mt-4 grid gap-2 md:grid-cols-5">
+          {moments.map((step, index) => (
+            <li key={step.id} className={cn("border px-3 py-2 text-sm", step.bu === bu ? "border-navy" : "border-line")}>
+              <span className="text-xs text-faint">{index + 1}</span>
+              <p className="font-semibold text-navy">{step.label}</p>
+              <p className="text-muted">{step.unit}</p>
+            </li>
+          ))}
+        </ol>
+        <ul className="mt-4 space-y-2 text-sm">
+          {personas.map((person) => (
+            <li key={person.id}>
+              <span className="font-semibold text-navy">{person.label}.</span> {person.argument}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="mt-4 border border-line bg-card p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -94,7 +119,7 @@ function Dashboard() {
               <GuideButton topic="voice" label="What share of voice means" />
             </h2>
             <p className="mt-1 text-sm text-muted">
-              {selected ? selected.model || "ChatGPT" : unitRuns.length ? "One bar per run in this unit." : "Sample, until this unit has a run."} Named, cited, or the first pick.
+              {selected ? selected.model || "ChatGPT" : unitRuns.length ? "One bar per run in this unit." : "Sample, until this unit has a run."} Named, cited, or the first pick. The note above is why this bar is not the brief.
             </p>
           </div>
           {selected && (

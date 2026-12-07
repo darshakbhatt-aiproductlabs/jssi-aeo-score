@@ -193,7 +193,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
             </thead>
             <tbody>
               {run.rows.map((r) => (
-                <tr key={r.promptId} className="border-t border-line">
+                <tr key={`${r.promptId}-${r.read ?? "primary"}`} className="border-t border-line">
                   <td className="px-4 py-3">
                     {r.text}
                     {r.asr && <span className="ml-2 text-xs text-brass">ASR</span>}
@@ -212,7 +212,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
       {tab === "answers" && (
         <div className="mt-4 space-y-3">
           {run.rows.map((r) => (
-            <article key={r.promptId} className="rounded-2xl border border-line bg-card p-5">
+            <article key={`${r.promptId}-${r.read ?? "primary"}`} className="rounded-2xl border border-line bg-card p-5">
               <p className="text-xs font-semibold tracking-wide text-faint">{r.intent} · {r.engine}</p>
               <h3 className="mt-1 font-medium">{r.text}</h3>
               <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap">{r.answer}</p>

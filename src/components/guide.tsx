@@ -1,6 +1,7 @@
 import { Info, X } from "lucide-react";
 import { productById, scopeOf } from "@/data/bus";
 import { operatorIdeas, weightGuide } from "@/data/guide";
+import { seatFor } from "@/data/market";
 import { promptsFor, type PromptRow } from "@/data/prompts";
 import { useApp, type GuideTopic } from "@/lib/store";
 
@@ -222,6 +223,7 @@ export function GuideTray() {
       selectRow(existing.id);
       return;
     }
+    const seat = seatFor(idea.bu, idea.bu, idea.intent);
     const row: PromptRow = {
       id: `c-${Date.now()}`,
       bu: idea.bu,
@@ -229,6 +231,8 @@ export function GuideTray() {
       weight: idea.weight,
       asr: false,
       text: idea.text,
+      moment: seat.moment,
+      persona: seat.persona,
     };
     addCustom(row);
     const already = composer.scope === scopeKey ? picked : [];

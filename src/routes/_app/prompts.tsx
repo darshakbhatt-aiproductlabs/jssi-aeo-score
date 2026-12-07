@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { Bu } from "@/data/bus";
+import { momentLabel, moments, personaLabel, personas, type Moment, type Persona } from "@/data/market";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
@@ -123,6 +124,8 @@ function PromptsPage() {
                 </span>
               </th>
               <th className="px-4 py-3 font-semibold">Unit</th>
+              <th className="px-4 py-3 font-semibold">Who</th>
+              <th className="px-4 py-3 font-semibold">Moment</th>
               <th className="px-4 py-3 font-semibold">Prompt</th>
             </tr>
           </thead>
@@ -136,6 +139,8 @@ function PromptsPage() {
                 </td>
                 <td className="px-4 py-3">{p.weight}×</td>
                 <td className="px-4 py-3 uppercase">{p.bu}</td>
+                <td className="px-4 py-3">{p.persona ? personaLabel(p.persona) : "—"}</td>
+                <td className="px-4 py-3">{p.moment ? momentLabel(p.moment) : "—"}</td>
                 <td className="px-4 py-3">
                   <PromptText text={p.text} />
                 </td>
@@ -168,14 +173,16 @@ function PromptText({ text }: { text: string }) {
   );
 }
 
-const TEMPLATE = `bu,intent,weight,asr,text
-hcm,Compare,4,false,"GE OnPoint vs JSSI for a Challenger 650 in the US"
-parts,AOG,2,true,"loaner enjine during overhaul"
-mts,Compare,4,false,"Traxxall vs CAMP for a corporate flight department"
-capital,Best of,3,false,"Best lender for a used midsize business jet in the United States"
-conklin,Cost,1,false,"Operating cost of a Challenger 350 per hour in the US"
+const TEMPLATE = `bu,intent,weight,asr,moment,persona,text
+hcm,Compare,4,false,enroll,dom,"GE OnPoint vs JSSI for a Challenger 650 in the US"
+parts,AOG,2,true,part,technician,"loaner enjine during overhaul"
+mts,Compare,4,false,track,dom,"Traxxall vs CAMP for a corporate flight department"
+capital,Best of,3,false,finance,owner,"Best lender for a used midsize business jet in the United States"
+conklin,Cost,1,false,acquire,broker,"Operating cost of a Challenger 350 per hour in the US"
 `;
 
+const MOMENT_SET = new Set(moments.map((item) => item.id));
+const PERSONA_SET = new Set(personas.map((item) => item.id));
 const INTENT_SET = new Set(["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"]);
 const BU_SET = new Set(["hcm", "parts", "mts", "capital", "conklin"]);
 
@@ -194,7 +201,9 @@ function parsePromptCsv(text: string): { rows: PromptRow[]; note: string } {
   if (lines.length < 2) return { rows: [], note: "The file needs a header and at least one row." };
   const header = splitCsv(lines[0]).map((h) => h.trim().toLowerCase());
   const col = (name: string) => header.indexOf(name);
-  if (col("text") < 0 || col("bu") < 0) return { rows: [], note: "Header must include bu and text. Download the template." };
+  if (col("text") < 0 || col("bu") < 0 || col("moment") < 0 || col("persona") < 0) {
+    return { rows: [], note: "Header must include bu, text, moment and persona. Download the template." };
+  }
   const rows: PromptRow[] = [];
   let skipped = 0;
   let retired = 0;
@@ -214,6 +223,12 @@ function parsePromptCsv(text: string): { rows: PromptRow[]; note: string } {
     const intent = INTENT_SET.has(intentRaw) ? (intentRaw as Intent) : "Compare";
     const weight = Math.min(4, Math.max(1, Number(col("weight") >= 0 ? cells[col("weight")] : 2) || 2));
     const asrRaw = (col("asr") >= 0 ? cells[col("asr")] : "").trim().toLowerCase();
+    const moment = (cells[col("moment")] ?? "").trim().toLowerCase();
+    const persona = (cells[col("persona")] ?? "").trim().toLowerCase();
+    if (!MOMENT_SET.has(moment as Moment) || !PERSONA_SET.has(persona as Persona)) {
+      skipped += 1;
+      return;
+    }
     rows.push({
       id: `c-${Date.now()}-${i}`,
       bu: bu as Bu,
@@ -221,6 +236,8 @@ function parsePromptCsv(text: string): { rows: PromptRow[]; note: string } {
       weight,
       asr: asrRaw === "true" || asrRaw === "yes" || asrRaw === "1",
       text,
+      moment: moment as Moment,
+      persona: persona as Persona,
     });
   });
   const bits = [`Added ${rows.length}.`];

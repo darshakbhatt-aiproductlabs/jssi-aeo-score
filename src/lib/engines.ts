@@ -38,6 +38,10 @@ const INPUT_TOKENS = 900;
 const OUTPUT_TOKENS = 500;
 const SEARCH_USD = 0.01;
 
+export function secondModel(id: string) {
+  return id === "gpt-4.1" ? "gpt-6-luna" : "gpt-4.1";
+}
+
 export function modelById(id: string) {
   return openaiModels.find((model) => model.id === id) ?? openaiModels[0];
 }

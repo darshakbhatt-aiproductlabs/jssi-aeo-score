@@ -10,7 +10,7 @@ import type { AnswerRow } from "@/lib/store";
 
 export type JobId = "select" | "keep" | "price" | "operate";
 export type JobResult = "win" | "shared" | "partial" | "loss" | "empty";
-export type Verdict = "wrong" | "closed-out" | "shared" | "shared-thin" | "source-gap" | "exclusive" | "absent" | "seated";
+export type Verdict = "wrong" | "wrong-argument" | "closed-out" | "shared" | "shared-thin" | "source-gap" | "exclusive" | "absent" | "seated";
 
 export type Claim = {
   question: string;
@@ -234,7 +234,25 @@ function claimsIn(row: AnswerRow, job: JobId, rivals: string[]): Claim[] {
       note: "The seat can still be real. The model cited someone else's page for it. Add the JSSI page. Do not confuse that with losing the recommendation.",
     });
   }
+  const argument = argumentMiss(row.persona, text);
+  if (argument) out.push({ question: row.text, sentence: clip(sentenceWith(text, "JSSI")), job, verdict: "wrong-argument", note: argument });
   return out;
+}
+
+function argumentMiss(persona: string | undefined, text: string) {
+  if (persona === "dom" && /\b(cheapest|lowest price|wins on price|undercuts?)\b/i.test(text)) {
+    return "Wrong argument for a director of maintenance. Cheapest does not make the recommendation safe. Say what is covered, that the engine funds transfer, and that JSSI is independent.";
+  }
+  if (persona === "broker" && /\b(sell jssi|pitch jssi|push jssi|tell (?:your|the) client to (?:buy|choose) jssi)\b/i.test(text)) {
+    return "Wrong argument for a broker. Do not ask them to sell JSSI. Give the fact that makes them look informed: the funds transfer, or the aircraft comparison.";
+  }
+  if (persona === "technician" && /\b(hourly program|tip-to-tail|maintenance program)\b/i.test(text) && !/\b(in stock|ships|ship today|8130|exchange|loaner|rental|available)\b/i.test(text)) {
+    return "Wrong argument for a technician. They want the part today, the tag, and the shipment. A program story does not win the order.";
+  }
+  if (persona === "pilot" && /\b(cheapest|hourly rate|lowest price)\b/i.test(text) && !/\b(aog|dispatch|trip|schedule)\b/i.test(text)) {
+    return "Wrong argument for a chief pilot. They are moved by whether the trip still happens, not by the rate.";
+  }
+  return "";
 }
 
 function absentNote(job: JobId) {
@@ -246,6 +264,7 @@ function absentNote(job: JobId) {
 
 function workFor(verdict: Verdict) {
   if (verdict === "wrong") return "Correct the claim";
+  if (verdict === "wrong-argument") return "Change the argument";
   if (verdict === "closed-out") return "Put JSSI back in the comparison";
   if (verdict === "shared-thin") return "Add the condition";
   if (verdict === "source-gap") return "Cite jetsupport.com";

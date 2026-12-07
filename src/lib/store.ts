@@ -60,6 +60,9 @@ export type AnswerRow = {
   engine: string;
   answer: string;
   live: boolean;
+  moment?: string;
+  persona?: string;
+  read?: "primary" | "second";
 } & Score;
 
 export type RunFilters = {
@@ -79,6 +82,7 @@ export type Composer = {
   name: string;
   plan: PlanId;
   filters: RunFilters;
+  second: boolean;
 };
 
 export type SavedSetup = {
@@ -90,6 +94,7 @@ export type SavedSetup = {
   promptIds: string[];
   rivals: string[];
   plan: PlanId;
+  second: boolean;
 };
 
 export const emptyFilters: RunFilters = {
@@ -109,6 +114,7 @@ const emptyComposer: Composer = {
   name: "",
   plan: "glance",
   filters: emptyFilters,
+  second: false,
 };
 
 export type Analysis = {

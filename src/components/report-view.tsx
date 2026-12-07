@@ -85,6 +85,20 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         </div>
       </section>
 
+      {report.secondRead.length > 0 && (
+        <section className="bg-card p-5">
+          <h2 className="font-serif text-2xl">Same question, second model</h2>
+          <p className="mt-1 text-sm text-muted">Both calls used OpenAI. Gemini and Grok are not connected, so this is not a second engine. Where they disagree, do not brief either one as the market.</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {report.secondRead.slice(0, mode === "executive" ? 4 : 12).map((row) => (
+              <li key={row.question}>
+                <span className={row.same ? "text-success" : "text-brass"}>{row.same ? "Agree" : "Disagree"}.</span> {row.primary} on the first model, {row.other} on the second. {row.question}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="bg-card p-5">
         <h2 className="font-serif text-2xl">Claims in the answers</h2>
         <ul className="mt-3 space-y-3">

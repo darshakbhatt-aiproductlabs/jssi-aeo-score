@@ -65,6 +65,7 @@ export type Report = {
   backlinks: { host: string; count: number; note: string }[];
   brief: string;
   intel: Intel;
+  secondRead: { question: string; same: boolean; primary: string; other: string }[];
 };
 
 const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
@@ -80,7 +81,8 @@ const BANDS: { label: string; weight: number; intents: string[] }[] = [
 type Brand = { name: string; test: (text: string) => boolean };
 
 export function buildReport(run: Analysis, unitLabel: string): Report {
-  const rows = run.rows;
+  const rows = run.rows.filter((row) => row.read !== "second");
+  const second = run.rows.filter((row) => row.read === "second");
   const brands = brandsFor(run);
   const perQuestion = rows.map((row) => readQuestion(row, brands));
   const standings = scoreBrands(brands, perQuestion);
@@ -121,6 +123,16 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
   const narrative = narrate(you, best, bands, n);
   const brief = briefText({ run, unitLabel, n, first, named, cited, peersNext, losses });
   const intel = analyzeRun(rows, run.rivals);
+  const secondRead = second.map((row) => {
+    const primary = rows.find((item) => item.promptId === row.promptId);
+    const same = Boolean(primary && primary.named === row.named && primary.firstPick === row.firstPick && primary.cited === row.cited);
+    return {
+      question: row.text,
+      same,
+      primary: primary ? (primary.firstPick ? "First pick" : primary.named ? "Named" : "Absent") : "No primary",
+      other: row.firstPick ? "First pick" : row.named ? "Named" : "Absent",
+    };
+  });
 
   return {
     runName: run.name || "Glance",
@@ -148,6 +160,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     backlinks,
     brief,
     intel,
+    secondRead,
   };
 }
 

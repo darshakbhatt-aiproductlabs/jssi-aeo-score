@@ -8,7 +8,8 @@ import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
-import { engines, estimateUsd, GLANCE_BATCH, money, modelById, plans, type EngineId, type PlanId } from "@/lib/engines";
+import { engines, estimateUsd, GLANCE_BATCH, money, modelById, plans, secondModel, type EngineId, type PlanId } from "@/lib/engines";
+import { seatFor } from "@/data/market";
 import { runGlance } from "@/lib/run.functions";
 import { scoreAnswer } from "@/lib/score";
 import { emptyFilters, useApp, type GuideTopic, type SavedSetup } from "@/lib/store";
@@ -154,6 +155,8 @@ function RunsPage() {
     const id = `run-${Date.now()}`;
     const rivals = rivalNames.map((r) => r.trim()).filter(Boolean);
     setBusy(true);
+    const also = composer.second === true;
+    const other = secondModel(model);
     addRun({
       id,
       createdAt: new Date().toISOString(),
@@ -165,12 +168,29 @@ function RunsPage() {
       name: name.trim(),
       model,
       note: deskEmail ?? undefined,
-      expected: batch.length,
+      expected: batch.length * (also ? 2 : 1),
       status: "running",
       rows: [],
     });
-    if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${model}, ${batch.length} questions`);
+    if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${model}${also ? ` and ${other}` : ""}, ${batch.length} questions`);
     navigate({ to: "/results" });
+    const scoredRow = (row: PromptRow, answer: string, read: "primary" | "second") => {
+      const seat = row.moment && row.persona ? { moment: row.moment, persona: row.persona } : seatFor(row.id, row.bu, row.intent, row.product);
+      return {
+        promptId: row.id,
+        text: fill(row.text, rivalNames),
+        intent: row.intent,
+        weight: row.weight,
+        asr: row.asr,
+        moment: seat.moment,
+        persona: seat.persona,
+        read,
+        engine: read === "second" ? `ChatGPT · ${other}` : "ChatGPT",
+        answer,
+        live: true,
+        ...scoreAnswer(answer),
+      };
+    };
     try {
       for (let i = 0; i < batch.length; i += GLANCE_BATCH) {
         const slice = batch.slice(i, i + GLANCE_BATCH);
@@ -187,24 +207,27 @@ function RunsPage() {
           patchRun(id, { status: "error", error: res.error });
           return;
         }
-        appendRunRows(
-          id,
-          slice.map((row) => {
-            const answer = res.answers.find((item) => item.id === row.id)?.answer ?? "";
-            return {
-              promptId: row.id,
-              text: fill(row.text, rivalNames),
-              intent: row.intent,
-              weight: row.weight,
-              asr: row.asr,
-              engine: "ChatGPT",
-              answer,
-              live: true,
-              ...scoreAnswer(answer),
-            };
-          }),
-        );
+        appendRunRows(id, slice.map((row) => scoredRow(row, res.answers.find((item) => item.id === row.id)?.answer ?? "", "primary")));
         patchRun(id, { model: res.model });
+      }
+      if (also) {
+        for (let i = 0; i < batch.length; i += GLANCE_BATCH) {
+          const slice = batch.slice(i, i + GLANCE_BATCH);
+          const res = await runGlance({
+            data: {
+              prompts: slice.map((row) => ({ id: row.id, text: fill(row.text, rivalNames) })),
+              rivals,
+              unit: `${focus.name} · ${focusUnit.full}`,
+              token: deskToken,
+              model: other,
+            },
+          });
+          if (!res.ok) {
+            patchRun(id, { status: "error", error: res.error });
+            return;
+          }
+          appendRunRows(id, slice.map((row) => scoredRow(row, res.answers.find((item) => item.id === row.id)?.answer ?? "", "second")));
+        }
       }
       patchRun(id, { status: "done", error: undefined });
     } catch (err) {
@@ -234,6 +257,7 @@ function RunsPage() {
       promptIds: selected.map((row) => row.id),
       rivals: pickedRivals,
       plan,
+      second: composer.second === true,
     });
     if (deskEmail) record(deskEmail, "run", `Saved “${runName.trim()}” for later`);
     setSavedNote("Saved. Open it any time from Saved runs. Nothing was sent.");
@@ -248,6 +272,7 @@ function RunsPage() {
       rivals: setup.rivals,
       name: setup.name,
       plan: setup.plan,
+      second: setup.second === true,
       filters: emptyFilters,
     });
     setSavedNote(`Opened “${setup.name}”. Run it now, or leave it for later.`);
@@ -519,6 +544,12 @@ function RunsPage() {
               className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
             />
           </label>
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={composer.second === true} onChange={(e) => patchComposer({ second: e.target.checked })} />
+            <span>
+              Also ask {modelById(secondModel(model)).label}. This is a second ChatGPT model on the same OpenAI key, not Gemini or Grok. Those keys are not connected.
+            </span>
+          </label>
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
           {savedNote && <p className="mt-3 text-sm text-navy">{savedNote}</p>}
           <button onClick={saveCurrent} className="mt-3 w-full border border-navy px-4 py-3 text-sm font-semibold text-navy">
@@ -526,7 +557,7 @@ function RunsPage() {
           </button>
           {deskToken ? (
             <button onClick={() => void execute(runName, selected, pickedRivals, plan)} disabled={busy || !glanceReady || plan !== "glance"} className="mt-2 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
-              {busy ? "Running Glance…" : `Run now · ${money(estimateUsd(selected.length, model))}`}
+              {busy ? "Running Glance…" : `Run now · ${money(estimateUsd(selected.length, model) + (composer.second ? estimateUsd(selected.length, secondModel(model)) : 0))}`}
             </button>
           ) : (
             <Link to="/settings" className="mt-2 block bg-cta px-4 py-3 text-center text-sm font-semibold text-navy">
