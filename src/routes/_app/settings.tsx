@@ -103,7 +103,7 @@ function SettingsPage() {
             <GuideButton topic="model" label="What the model choice does" />
           </h2>
           <p className="mt-2 text-sm text-muted">
-            ChatGPT is the only live engine. The default is GPT-6 Luna, the model on the free ChatGPT plan in the United States. The API still meters it. Pulse and Dossier stay closed until their keys exist.
+            ChatGPT is the only live engine. The default is GPT-6 Luna, the free-plan model in the United States. The list is the current API set: Luna, Terra, Sol, and Astra. GPT-4.1 and GPT-4o are leaving the API and are not offered. A run can override this default, including a second model. The API still meters every call.
           </p>
           {deskEmail ? (
             <label className="mt-4 block max-w-sm text-sm">

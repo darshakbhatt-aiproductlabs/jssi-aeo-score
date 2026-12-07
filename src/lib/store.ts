@@ -83,6 +83,8 @@ export type Composer = {
   plan: PlanId;
   filters: RunFilters;
   second: boolean;
+  modelA: string;
+  modelB: string;
 };
 
 export type SavedSetup = {
@@ -95,6 +97,8 @@ export type SavedSetup = {
   rivals: string[];
   plan: PlanId;
   second: boolean;
+  modelA?: string;
+  modelB?: string;
 };
 
 export const emptyFilters: RunFilters = {
@@ -115,6 +119,8 @@ const emptyComposer: Composer = {
   plan: "glance",
   filters: emptyFilters,
   second: false,
+  modelA: "",
+  modelB: "",
 };
 
 export type Analysis = {

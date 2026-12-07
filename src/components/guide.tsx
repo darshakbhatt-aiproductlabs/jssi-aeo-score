@@ -153,8 +153,8 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   model: {
     title: "Glance model",
     body: [
-      "The default is GPT-6 Luna. That is the model on the free ChatGPT plan in the United States, so a Glance matches what a buyer on the free plan is shown.",
-      "The API still meters Luna. It is the low-cost model that can search the web. Pulse and Dossier stay closed until their keys exist.",
+      "The default is GPT-6 Luna, the model on the free ChatGPT plan in the United States. The list is the current API set: Luna, Terra, Sol, and Astra. GPT-4.1 and GPT-4o are not in it.",
+      "On a run you pick model 1, and model 2 if you ask the question twice. Settings only sets the default. The API still meters every call. Pulse and Dossier stay closed until their keys exist.",
     ],
   },
   log: {

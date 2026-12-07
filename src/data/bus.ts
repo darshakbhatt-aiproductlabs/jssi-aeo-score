@@ -36,6 +36,7 @@ export const products: Product[] = [
   { id: "all", name: "JSSI — All", bu: "all", line: "The company, not one unit" },
   { id: "hcm", name: "JSSI Hourly Cost", bu: "hcm", line: "Tip-to-Tail and engine programs" },
   { id: "parts", name: "JSSI Parts & Leasing", bu: "parts", line: "PartsHub, exchange and rental" },
+  { id: "mts", name: "Maintenance tracking", bu: "mts", line: "Traxxall and AviatorMX" },
   { id: "traxxall", name: "Traxxall", bu: "mts", line: "Flight-department tracking" },
   { id: "aviator", name: "AviatorMX", bu: "mts", line: "Owner-operator tracking" },
   { id: "capital", name: "JSSI Aviation Capital", bu: "capital", line: "Aircraft lending" },

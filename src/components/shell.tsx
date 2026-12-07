@@ -33,10 +33,8 @@ const nav = [
 ] as const;
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const productId = useApp((s) => s.productId);
   const bu = useApp((s) => s.bu);
   const setProduct = useApp((s) => s.setProduct);
-  const setBu = useApp((s) => s.setBu);
   const railOpen = useApp((s) => s.railOpen);
   const setRail = useApp((s) => s.setRail);
   const setGuide = useApp((s) => s.setGuide);
@@ -46,7 +44,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState(false);
-  const product = productById(productId);
 
   useEffect(() => {
     hydrate();
@@ -154,28 +151,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className={cn("px-4 pt-4", collapsed && "md:hidden")}>
-            <div className="text-xs font-semibold tracking-widest text-faint">COMPANY</div>
-            <label className="mt-2 block">
-              <span className="sr-only">JSSI line</span>
-              <select
-                value={product.retired ? "all" : productId}
-                onChange={(e) => {
-                  const next = products.find((p) => p.id === e.target.value);
-                  if (next && !next.retired) setProduct(next.id, next.bu);
-                }}
-                className="w-full border border-line bg-card px-3 py-2 text-sm"
-              >
-                {products.map((p) => (
-                  <option key={p.id} value={p.id} disabled={p.retired}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className={cn("px-4 pt-4", collapsed && "md:hidden")}>
-            <div className="text-xs font-semibold tracking-widest text-faint">TYPE</div>
+            <div className="text-xs font-semibold tracking-widest text-faint">BUSINESS UNIT</div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 onClick={() => setProduct("all", "all")}
@@ -191,14 +167,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 ) : (
                   <button
                     key={u.id}
-                    onClick={() => {
-                      if (product.bu === u.id) {
-                        setBu(u.id);
-                        return;
-                      }
-                      const line = products.find((p) => p.bu === u.id && !p.retired);
-                      if (line) setProduct(line.id, u.id);
-                    }}
+                    onClick={() => setProduct(u.id, u.id)}
                     className={cn(
                       "px-2.5 py-1 text-xs font-medium",
                       bu === u.id ? "bg-pine text-pine-ink" : "bg-chip text-ink hover:bg-line",
@@ -262,7 +231,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="min-w-0">
               <div className="truncate font-serif text-lg leading-none">JSSI</div>
               <div className="truncate text-xs text-muted">
-                {product.name} · {scopeOf(bu).full}
+                {scopeOf(bu).full}
               </div>
             </div>
           </div>

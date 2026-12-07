@@ -71,6 +71,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           {report.intel.wrong > 0 ? `. ${report.intel.wrong} claim${report.intel.wrong === 1 ? "" : "s"} contradict the truth card.` : "."}
         </h2>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{report.intel.method}</p>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">The desk reads the sentences it already has. It checks the truth card, the seat next to the OEM, and whether the argument fits the person who asked. It does not open the cited pages and re-check them. A long answer can still be wrong.</p>
         <div className="mt-5 grid gap-3 md:grid-cols-2">
           {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
             <article key={job.id} className="border border-line bg-rail p-4">

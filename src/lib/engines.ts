@@ -10,7 +10,7 @@ export type EngineDef = {
 };
 
 export const engines: EngineDef[] = [
-  { id: "openai", name: "ChatGPT", model: "gpt-4.1", vendor: "OpenAI", plans: ["glance", "pulse", "dossier"] },
+  { id: "openai", name: "ChatGPT", model: "gpt-6-luna", vendor: "OpenAI", plans: ["glance", "pulse", "dossier"] },
   { id: "gemini", name: "Gemini", model: "gemini-2.5-flash", vendor: "Google", plans: ["pulse", "dossier"] },
   { id: "grok", name: "Grok", model: "grok-4.5", vendor: "xAI", plans: ["pulse", "dossier"] },
   { id: "claude", name: "Claude", model: "claude-sonnet", vendor: "Anthropic", plans: ["dossier"] },
@@ -23,13 +23,12 @@ export const plans: { id: PlanId; title: string; engines: EngineId[] }[] = [
   { id: "dossier", title: "Dossier", engines: ["openai", "gemini", "grok", "claude", "perplexity"] },
 ];
 
-/** OpenAI list price plus one web-search call. Shown before a run, not a bill. */
+/** Current OpenAI text models, from the API models page. Prices are USD per 1M tokens. Not a full catalog. */
 export const openaiModels: { id: string; label: string; input: number; output: number }[] = [
-  { id: "gpt-6-luna", label: "GPT-6 Luna", input: 0.1, output: 0.5 },
-  { id: "gpt-4.1", label: "GPT-4.1", input: 2, output: 8 },
-  { id: "gpt-4.1-mini", label: "GPT-4.1 mini", input: 0.4, output: 1.6 },
-  { id: "gpt-4o", label: "GPT-4o", input: 2.5, output: 10 },
-  { id: "gpt-4o-mini", label: "GPT-4o mini", input: 0.15, output: 0.6 },
+  { id: "gpt-6-luna", label: "GPT-6 Luna — free-plan match", input: 0.1, output: 0.5 },
+  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra — fast", input: 1, output: 5 },
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol — everyday", input: 2, output: 10 },
+  { id: "gpt-6.2-astra", label: "GPT-6.2 Astra — hardest", input: 8, output: 40 },
 ];
 
 export const DEFAULT_MODEL = "gpt-6-luna";
@@ -39,7 +38,7 @@ const OUTPUT_TOKENS = 500;
 const SEARCH_USD = 0.01;
 
 export function secondModel(id: string) {
-  return id === "gpt-4.1" ? "gpt-6-luna" : "gpt-4.1";
+  return id === DEFAULT_MODEL ? "gpt-6.2-sol" : DEFAULT_MODEL;
 }
 
 export function modelById(id: string) {

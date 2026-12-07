@@ -8,7 +8,7 @@ import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
-import { engines, estimateUsd, GLANCE_BATCH, money, modelById, plans, secondModel, type EngineId, type PlanId } from "@/lib/engines";
+import { engines, estimateUsd, GLANCE_BATCH, money, modelById, openaiModels, plans, secondModel, type EngineId, type PlanId } from "@/lib/engines";
 import { seatFor } from "@/data/market";
 import { runGlance } from "@/lib/run.functions";
 import { scoreAnswer } from "@/lib/score";
@@ -104,10 +104,10 @@ function RunsPage() {
   }, [library, filters, bu]);
 
   const selected = picked.map((id) => library.find((row) => row.id === id)).filter((row): row is PromptRow => Boolean(row));
-  const jobs = plan === "glance" ? selected.length : selected.length * (plans.find((p) => p.id === plan)?.engines.length ?? 1);
-  const cost = estimateUsd(jobs, model);
-  const chosenModel = modelById(model);
-  const planEngines = engines.filter((engine) => engine.plans.includes(plan));
+  const modelA = modelById(composer.modelA || model).id;
+  const modelB = modelById(composer.modelB && composer.modelB !== modelA ? composer.modelB : secondModel(modelA)).id;
+  const cost = estimateUsd(selected.length, modelA) + (composer.second && plan === "glance" ? estimateUsd(selected.length, modelB) : 0);
+  const chosenModel = modelById(modelA);
   const glanceReady = Boolean(keys?.openai && deskToken);
   const activeGroup = promptGroups.find((item) => item.id === filters.group);
 
@@ -131,7 +131,14 @@ function RunsPage() {
     return setup.promptIds.map((id) => pack.find((row) => row.id === id)).filter((row): row is PromptRow => Boolean(row));
   }
 
-  async function execute(name: string, rows: PromptRow[], rivalNames: string[], mode: PlanId, scope: { bu: typeof bu; productId: string } = { bu, productId }) {
+  async function execute(
+    name: string,
+    rows: PromptRow[],
+    rivalNames: string[],
+    mode: PlanId,
+    scope: { bu: typeof bu; productId: string } = { bu, productId },
+    models: { primary?: string; second?: string | null } = {},
+  ) {
     setError("");
     if (!deskToken) {
       setError("Unlock the desk in Settings. Your questions stay selected.");
@@ -150,13 +157,18 @@ function RunsPage() {
       setError("Name this run before you start it.");
       return;
     }
+    const primary = modelById(models.primary || modelA).id;
+    const also = models.second === null ? false : models.second ? true : composer.second === true;
+    const other = modelById(models.second || modelB).id;
+    if (also && other === primary) {
+      setError("Model 2 has to be a different model from model 1.");
+      return;
+    }
     const focus = productById(scope.productId);
     const focusUnit = scopeOf(scope.bu);
     const id = `run-${Date.now()}`;
     const rivals = rivalNames.map((r) => r.trim()).filter(Boolean);
     setBusy(true);
-    const also = composer.second === true;
-    const other = secondModel(model);
     addRun({
       id,
       createdAt: new Date().toISOString(),
@@ -166,13 +178,13 @@ function RunsPage() {
       rivals,
       live: true,
       name: name.trim(),
-      model,
+      model: primary,
       note: deskEmail ?? undefined,
       expected: batch.length * (also ? 2 : 1),
       status: "running",
       rows: [],
     });
-    if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${model}${also ? ` and ${other}` : ""}, ${batch.length} questions`);
+    if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${primary}${also ? ` and ${other}` : ""}, ${batch.length} questions`);
     navigate({ to: "/results" });
     const scoredRow = (row: PromptRow, answer: string, read: "primary" | "second") => {
       const seat = row.moment && row.persona ? { moment: row.moment, persona: row.persona } : seatFor(row.id, row.bu, row.intent, row.product);
@@ -185,7 +197,7 @@ function RunsPage() {
         moment: seat.moment,
         persona: seat.persona,
         read,
-        engine: read === "second" ? `ChatGPT · ${other}` : "ChatGPT",
+        engine: read === "second" ? modelById(other).label : modelById(primary).label,
         answer,
         live: true,
         ...scoreAnswer(answer),
@@ -200,7 +212,7 @@ function RunsPage() {
             rivals,
             unit: `${focus.name} · ${focusUnit.full}`,
             token: deskToken,
-            model,
+            model: primary,
           },
         });
         if (!res.ok) {
@@ -258,6 +270,8 @@ function RunsPage() {
       rivals: pickedRivals,
       plan,
       second: composer.second === true,
+      modelA,
+      modelB,
     });
     if (deskEmail) record(deskEmail, "run", `Saved “${runName.trim()}” for later`);
     setSavedNote("Saved. Open it any time from Saved runs. Nothing was sent.");
@@ -273,6 +287,8 @@ function RunsPage() {
       name: setup.name,
       plan: setup.plan,
       second: setup.second === true,
+      modelA: setup.modelA ?? "",
+      modelB: setup.modelB ?? "",
       filters: emptyFilters,
     });
     setSavedNote(`Opened “${setup.name}”. Run it now, or leave it for later.`);
@@ -432,7 +448,10 @@ function RunsPage() {
                       disabled={busy}
                       onClick={() => {
                         openSetup(setup);
-                        void execute(setup.name, questionsFor(setup), setup.rivals, setup.plan, { bu: setup.bu, productId: setup.productId });
+                        void execute(setup.name, questionsFor(setup), setup.rivals, setup.plan, { bu: setup.bu, productId: setup.productId }, {
+                          primary: setup.modelA,
+                          second: setup.second ? setup.modelB : null,
+                        });
                       }}
                     >
                       Run now
@@ -509,9 +528,10 @@ function RunsPage() {
             <GuideButton topic="in-run" label="What this panel counts" />
           </h2>
           <p className="mt-2 text-sm font-semibold text-navy">
-            {selected.length} questions · {planEngines.length} {planEngines.length === 1 ? "engine" : "engines"} = {jobs} jobs
+            {selected.length} questions · {chosenModel.label}
+            {composer.second ? ` and ${modelById(modelB).label}` : ""} = {composer.second ? selected.length * 2 : selected.length} calls
           </p>
-          <p className="mt-1 text-sm text-muted">About {money(cost)}. {chosenModel.label} list price plus one web search per job. Sent {GLANCE_BATCH} at a time. Not a bill.</p>
+          <p className="mt-1 text-sm text-muted">About {money(cost)}. List price plus one web search per call. Sent {GLANCE_BATCH} at a time. Not a bill.</p>
           <ul className="mt-4 max-h-64 space-y-3 overflow-auto">
             {selected.map((row) => (
               <li key={row.id} className="border-b border-line pb-2">
@@ -544,12 +564,42 @@ function RunsPage() {
               className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
             />
           </label>
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={composer.second === true} onChange={(e) => patchComposer({ second: e.target.checked })} />
-            <span>
-              Also ask {modelById(secondModel(model)).label}. This is a second ChatGPT model on the same OpenAI key, not Gemini or Grok. Those keys are not connected.
-            </span>
+          <label className="mt-4 block text-sm font-semibold text-navy">
+            Model 1
+            <select
+              value={modelA}
+              onChange={(e) => patchComposer({ modelA: e.target.value, modelB: e.target.value === modelB ? secondModel(e.target.value) : modelB })}
+              className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
+            >
+              {openaiModels.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
           </label>
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={composer.second === true} onChange={(e) => patchComposer({ second: e.target.checked, modelB: modelB })} />
+            <span>Also ask a second ChatGPT model. Gemini and Grok are not connected.</span>
+          </label>
+          {composer.second && (
+            <label className="mt-3 block text-sm font-semibold text-navy">
+              Model 2
+              <select
+                value={modelB}
+                onChange={(e) => patchComposer({ modelB: e.target.value })}
+                className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
+              >
+                {openaiModels
+                  .filter((item) => item.id !== modelA)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
           {savedNote && <p className="mt-3 text-sm text-navy">{savedNote}</p>}
           <button onClick={saveCurrent} className="mt-3 w-full border border-navy px-4 py-3 text-sm font-semibold text-navy">
@@ -557,7 +607,7 @@ function RunsPage() {
           </button>
           {deskToken ? (
             <button onClick={() => void execute(runName, selected, pickedRivals, plan)} disabled={busy || !glanceReady || plan !== "glance"} className="mt-2 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
-              {busy ? "Running Glance…" : `Run now · ${money(estimateUsd(selected.length, model) + (composer.second ? estimateUsd(selected.length, secondModel(model)) : 0))}`}
+              {busy ? "Running Glance…" : `Run now · ${money(cost)}`}
             </button>
           ) : (
             <Link to="/settings" className="mt-2 block bg-cta px-4 py-3 text-center text-sm font-semibold text-navy">
