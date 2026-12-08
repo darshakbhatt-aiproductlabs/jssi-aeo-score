@@ -43,7 +43,7 @@ function PromptsPage() {
         <GuideButton topic="prompts" label="About the prompt pack" />
       </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">
-        {base.length} questions for {product.name}. Custom rows sit at the top. Download the template, fill it, and upload the same file. {"{RIVALS}"} is filled from the rivals you edit on Runs. ASR rows are the way the question sounds when it is spoken. Advisory is retired and is not accepted.
+        {base.length} questions for {product.name}. Custom rows sit at the top. Download the template, fill it, and upload the same file. {"{RIVALS}"} is filled from the peers you choose on Runs. ASR rows are the way the question sounds when it is spoken. Advisory is retired and is not accepted.
       </p>
 
       <div className="mt-6 border border-line bg-card p-4">

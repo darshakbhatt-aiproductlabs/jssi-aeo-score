@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { activeUnits, productById, scopeOf, type Bu } from "@/data/bus";
 import { promptGroups } from "@/data/groups";
-import { defaultRivals } from "@/data/peers";
+import { defaultRivals, peersInScope } from "@/data/peers";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
@@ -45,6 +45,10 @@ function RunsPage() {
     [custom, bu, product.id],
   );
   const rivals = useMemo(() => defaultRivals(bu, 6), [bu]);
+  const peerChoices = useMemo(
+    () => peersInScope(bu).slice().sort((a, b) => a.name.localeCompare(b.name)),
+    [bu],
+  );
   const [draftRival, setDraftRival] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -366,20 +370,20 @@ function RunsPage() {
             <Select label="Source" value={filters.source} onChange={(value) => patchFilters({ source: value as typeof filters.source })} options={[["all", "Pack + custom"], ["pack", "Pack only"], ["custom", "Custom only"]]} />
             <Select label="Intent" value={filters.intent} onChange={(value) => patchFilters({ intent: value as typeof filters.intent })} options={[["all", "All intents"], ...intents.map((item) => [item, item] as [string, string])]} />
             <Select label="Voice" value={filters.voice} onChange={(value) => patchFilters({ voice: value as typeof filters.voice })} options={[["all", "Clean and ASR"], ["clean", "Clean only"], ["asr", "ASR only"]]} />
-            <Select label="Rivals" value={filters.rivalFilter} onChange={(value) => patchFilters({ rivalFilter: value as typeof filters.rivalFilter })} options={[["any", "Rivals: any"], ["yes", "Uses {RIVALS}"], ["no", "No rival slot"]]} />
+            <Select label="Peers" value={filters.rivalFilter} onChange={(value) => patchFilters({ rivalFilter: value as typeof filters.rivalFilter })} options={[["any", "Peers: any"], ["yes", "Uses a peer slot"], ["no", "No peer slot"]]} />
             <Select label="Unit" value={bu === "all" ? filters.unitFilter : bu} onChange={(value) => patchFilters({ unitFilter: value as typeof filters.unitFilter })} disabled={bu !== "all"} options={[["all", "All units"], ...activeUnits.map((item) => [item.id, item.label] as [string, string])]} />
             <Select label="Weight" value={filters.weight} onChange={(value) => patchFilters({ weight: value })} options={[["any", "Any weight"], ["4", "4× Head-to-head"], ["3", "3× Shortlist"], ["2", "2× Judgment"], ["1", "1× Lookup"]]} />
           </div>
         </Fold>
 
         <Fold
-          title="Rivals"
+          title="Peers"
           topic="rivals"
           summary={pickedRivals.filter(Boolean).slice(0, 3).join(", ") || "None"}
           open={openFold === "rivals"}
           onToggle={() => setOpenFold((cur) => (cur === "rivals" ? null : "rivals"))}
         >
-          <p className="text-sm text-muted">{"{RIVALS}"} uses the first three names.</p>
+          <p className="text-sm text-muted">The first three names fill {"{RIVALS}"} in a question. Pick from this unit’s list, or type a name that is not on it.</p>
           <ul className="mt-2 space-y-2">
             {pickedRivals.map((name, i) => (
               <li key={`${name}-${i}`} className="flex gap-2">
@@ -404,8 +408,30 @@ function RunsPage() {
               setDraftRival("");
             }}
           >
-            <input value={draftRival} onChange={(e) => setDraftRival(e.target.value)} placeholder="Add a rival" className="flex-1 border border-line bg-paper px-3 py-2 text-sm" />
+            <select value={peerChoices.some((peer) => peer.name === draftRival) ? draftRival : ""} onChange={(e) => setDraftRival(e.target.value)} className="min-w-0 flex-1 border border-line bg-paper px-3 py-2 text-sm">
+              <option value="">Choose a peer</option>
+              {peerChoices
+                .filter((peer) => !pickedRivals.includes(peer.name))
+                .map((peer) => (
+                  <option key={peer.id} value={peer.name}>
+                    {peer.name}
+                  </option>
+                ))}
+            </select>
             <button className="bg-cta px-3 py-2 text-sm font-semibold text-navy">Add</button>
+          </form>
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = draftRival.trim();
+              if (!name || pickedRivals.includes(name)) return;
+              patchComposer({ rivals: [...pickedRivals, name], scope: scopeKey });
+              setDraftRival("");
+            }}
+          >
+            <input value={peerChoices.some((peer) => peer.name === draftRival) ? "" : draftRival} onChange={(e) => setDraftRival(e.target.value)} placeholder="Name not on the list" className="flex-1 border border-line bg-paper px-3 py-2 text-sm" />
+            <button className="border border-navy px-3 py-2 text-sm font-semibold text-navy">Add</button>
           </form>
         </Fold>
 
@@ -510,7 +536,7 @@ function RunsPage() {
                       <span className="text-xs text-faint">
                         {row.intent} · {row.bu.toUpperCase()} · {row.weight}×
                         {row.asr && <span className="ml-2 bg-chip px-1.5 py-0.5 text-brass">ASR</span>}
-                        {row.text.includes("{RIVALS}") && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-navy">Rivals</span>}
+                        {row.text.includes("{RIVALS}") && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-navy">Peers</span>}
                       </span>
                       <span className="mt-1 block text-sm">{fill(row.text)}</span>
                     </span>
@@ -679,7 +705,7 @@ function filterSummary(filters: typeof emptyFilters) {
   if (filters.source !== "all") parts.push(filters.source);
   if (filters.intent !== "all") parts.push(filters.intent);
   if (filters.voice !== "all") parts.push(filters.voice);
-  if (filters.rivalFilter !== "any") parts.push("rivals");
+  if (filters.rivalFilter !== "any") parts.push("peers");
   if (filters.unitFilter !== "all") parts.push(filters.unitFilter.toUpperCase());
   if (filters.weight !== "any") parts.push(`${filters.weight}×`);
   return parts.length ? parts.join(" · ") : "No extra filters";

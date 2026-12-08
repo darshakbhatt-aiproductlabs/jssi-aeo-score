@@ -74,14 +74,14 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   operator: {
     title: "Operator questions",
     body: [
-      "{RIVALS} is a slot, not a company. On Runs, open Rivals and list the peers. The first three names replace the slot when the question is sent.",
+      "{RIVALS} is a slot, not a company. On Runs, open Peers and choose names from the list. The first three replace the slot when the question is sent.",
       "To write one: Add a question, type {RIVALS} where the names go, choose Compare and 4× Head-to-head, and mark it clean unless you are typing a spoken typo.",
     ],
   },
   runs: {
     title: "Runs",
     body: [
-      "This is where a Glance is built. The selection, the rivals, and the name stay if you leave the page.",
+      "This is where a Glance is built. The selection, the peers, and the name stay if you leave the page.",
       "Save keeps the set and sends nothing. Run now sends every selected question, four at a time, after the desk is unlocked.",
     ],
   },
@@ -95,21 +95,21 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   filters: {
     title: "Filters",
     body: [
-      "Filters narrow the library further: pack or custom, intent, clean or spoken, whether the question has a rival slot, the unit, and the weight.",
+      "Filters narrow the library further: pack or custom, intent, clean or spoken, whether the question has a peer slot, the unit, and the weight.",
       "They do not change what is already selected. Select filtered adds whatever is still on screen.",
     ],
   },
   rivals: {
-    title: "Rivals",
+    title: "Peers",
     body: [
       "These names fill {RIVALS}. The first three are the ones that go into the sentence.",
-      "Edit a name, remove it, or add a peer that is not in the default list. The question text in the library updates as you type.",
+      "Choose a peer from this business unit. The list is the same 96. A name that is not on the list can still be typed.",
     ],
   },
   saved: {
     title: "Saved runs",
     body: [
-      "A saved run is the question set, the rivals, and the name. Nothing is sent until you choose Run now.",
+      "A saved run is the question set, the peers, and the name. Nothing is sent until you choose Run now.",
       "Open puts that set back into the page. Remove asks you to confirm, so a stray click does not delete it.",
     ],
   },
