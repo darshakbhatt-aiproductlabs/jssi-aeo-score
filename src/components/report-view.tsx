@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { buildReport, type Report } from "@/lib/report";
+import type { JobBoard } from "@/lib/intelligence";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { probeSite } from "@/lib/site.functions";
 import { GuideButton } from "@/components/guide";
@@ -64,26 +65,25 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       )}
 
       <section className="bg-card p-5">
-        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-muted">
-          HOW THIS IS READ
-          <GuideButton topic="reading" label="How a result is read" />
-        </p>
-        <h2 className="mt-2 font-serif text-3xl">
-          {report.intel.jobsHeld} of {report.intel.jobs.filter((job) => job.result !== "empty").length || 0} buyer jobs held
-          {report.intel.jobsWon > 0 ? `, ${report.intel.jobsWon} exclusive` : ""}
-          {report.intel.wrong > 0 ? `. ${report.intel.wrong} false` : ""}
+        <h2 className="flex items-center gap-2 font-serif text-3xl">
+          Buyer jobs
+          <GuideButton topic="reading" label="How buyer jobs are read" />
         </h2>
-        <div className="mt-5 grid gap-3 md:grid-cols-2">
-          {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
-            <article key={job.id} className="border border-line bg-rail p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-serif text-xl">{job.label}</h3>
-                <span className={job.result === "win" ? "text-success" : job.result === "shared" ? "text-link" : job.result === "loss" ? "text-danger" : "text-brass"}>{job.result}</span>
-              </div>
-              <p className="mt-1 text-xs text-muted">{job.buyer}</p>
-              <p className="mt-2 text-sm leading-relaxed">{job.why}</p>
-            </article>
-          ))}
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed">{jobHeadline(report.intel.jobs)}</p>
+        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <JobChart jobs={report.intel.jobs} />
+          <div className="grid gap-3 md:grid-cols-2">
+            {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
+              <article key={job.id} className="border border-line p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif text-xl">{job.label}</h3>
+                  <span className={jobTone(job.result)}>{jobWord(job.result)}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted">{job.questions} question{job.questions === 1 ? "" : "s"} · {job.buyer}</p>
+                <p className="mt-2 text-sm leading-relaxed">{jobLine(job)}</p>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -388,6 +388,63 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         <p className="mt-1 text-sm text-muted">The pages to write, and where the two models split. Paste it as it is.</p>
         <pre className="mt-3 whitespace-pre-wrap border border-line bg-rail p-4 text-sm leading-relaxed">{report.brief}</pre>
       </section>
+    </div>
+  );
+}
+
+function jobWord(result: JobBoard["result"]) {
+  if (result === "win") return "Held alone";
+  if (result === "shared") return "Beside the OEM";
+  if (result === "partial") return "Not clean";
+  if (result === "loss") return "Missed";
+  return "Not asked";
+}
+
+function jobTone(result: JobBoard["result"]) {
+  if (result === "win") return "text-sm font-semibold text-success";
+  if (result === "shared") return "text-sm font-semibold text-link";
+  if (result === "loss") return "text-sm font-semibold text-danger";
+  return "text-sm font-semibold text-brass";
+}
+
+function jobLine(job: JobBoard) {
+  if (job.result === "loss" && job.why.startsWith("False")) return job.why;
+  if (job.result === "win") return "JSSI was the recommendation. A manufacturer did not take the sentence.";
+  if (job.result === "shared") return "JSSI is named next to the manufacturer, and the answer says what is different.";
+  if (job.result === "partial") return "JSSI is mentioned, but the difference is missing or jetsupport.com was not cited.";
+  if (job.result === "loss") return "JSSI was left out, or another program was the answer on its own.";
+  return "No question in this run asked this.";
+}
+
+function jobHeadline(jobs: JobBoard[]) {
+  const live = jobs.filter((job) => job.result !== "empty");
+  if (!live.length) return "This run did not ask a buyer job.";
+  const bits = live.map((job) => `${job.label} is ${jobWord(job.result).toLowerCase()}`);
+  return bits.join(". ") + ".";
+}
+
+function JobChart({ jobs }: { jobs: JobBoard[] }) {
+  const score: Record<JobBoard["result"], number> = { win: 3, shared: 2, partial: 1, loss: 0, empty: 0 };
+  const fill: Record<JobBoard["result"], string> = { win: "#2E7D5B", shared: "#162852", partial: "#B7791F", loss: "#B4322B", empty: "#9aa5b2" };
+  const data = jobs.filter((job) => job.result !== "empty").map((job) => ({ name: job.label, score: score[job.result], fill: fill[job.result] }));
+  if (!data.length) return null;
+  return (
+    <div>
+      <div className="h-44">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="#e1e5ea" />
+            <XAxis dataKey="name" stroke="#6b7785" fontSize={12} />
+            <YAxis domain={[0, 3]} ticks={[0, 1, 2, 3]} width={28} stroke="#6b7785" fontSize={12} />
+            <Bar dataKey="score" barSize={18}>
+              {data.map((row) => (
+                <Cell key={row.name} fill={row.fill} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="text-xs text-muted">3 held alone · 2 beside the OEM · 1 not clean · 0 missed</p>
     </div>
   );
 }

@@ -128,12 +128,18 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     ],
   },
   reading: {
-    title: "How a result is read",
+    title: "Buyer jobs",
     body: [
-      "Citing GE, Pratt, Rolls-Royce or Honeywell is not a loss. They publish the fact sheet. A shared seat is JSSI named beside the OEM, with the condition said: independent, Tip-to-Tail, or the funds transfer at sale.",
-      "It is a loss only when JSSI is closed out, or a sentence contradicts the truth card. JSSI is not a manufacturer, not an insurer, and does not win by being cheaper. Traxxall is tracking, not an hourly program. Conklin compares aircraft, not programs. Aviation Capital is not a bank. Advisory is retired.",
-      "An engine program is chosen once, at acquisition, and it stays. A lookup is not that decision.",
-      "The desk reads the sentences it already has. It does not open the cited pages and re-check them. A long answer can still be wrong. Where two models disagree, do not brief either one as the market.",
+      "A buyer job is the decision the question is really asking. The words on the card are the result. The chart is the same result as a height: 3 is held alone, 2 is beside the manufacturer, 1 is mentioned but not clean, 0 is missed.",
+      "Select is the acquisition. Who should be on the aircraft. These are the compare and best-of questions.",
+      "Keep is after the aircraft is bought. Will the funds transfer at sale, and will the program pay when something breaks. Trust, transfer, and an aircraft-on-ground question sit here.",
+      "Price is the hourly rate and what the aircraft costs to run. That is a lookup. It is not the program decision.",
+      "Operate is how the program works, and how a part gets onto the aircraft.",
+      "Held alone means the model recommended JSSI, and a manufacturer did not take that sentence.",
+      "Beside the OEM means JSSI is named next to GE, Pratt, Rolls-Royce, or Honeywell, and the answer says what is different: independent, Tip-to-Tail, or that the engine funds transfer. That is a win for an independent. The manufacturer publishes the fact sheet and will be cited. Do not call that citation a loss.",
+      "Not clean means JSSI is in the answer, but the difference is missing, or jetsupport.com was not the page attached.",
+      "Missed means JSSI was left out while another program was the answer, or a sentence is false. False means the model called JSSI a manufacturer, an insurer, or the cheapest, or it mixed up Traxxall, Conklin, or Aviation Capital.",
+      "A job with no question in the run is not shown. Two models that disagree are not the market. Brief neither until they agree.",
     ],
   },
   progress: {
