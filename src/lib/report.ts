@@ -89,6 +89,12 @@ export type Report = {
     primaryModel: string;
     otherModel: string;
     insight: string;
+    primaryNamed: boolean;
+    primaryFirst: boolean;
+    primaryCited: boolean;
+    otherNamed: boolean;
+    otherFirst: boolean;
+    otherCited: boolean;
   }[];
 };
 
@@ -526,6 +532,12 @@ function comparePair(row: AnswerRow, primary: AnswerRow | undefined, primaryMode
     primaryModel,
     otherModel: row.engine || "Model 2",
     insight,
+    primaryNamed: Boolean(primary?.named),
+    primaryFirst: Boolean(primary?.firstPick),
+    primaryCited: Boolean(primary?.cited),
+    otherNamed: Boolean(row.named),
+    otherFirst: Boolean(row.firstPick),
+    otherCited: Boolean(row.cited),
   };
 }
 

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { buildReport, type Report } from "@/lib/report";
 import type { JobBoard } from "@/lib/intelligence";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { probeSite } from "@/lib/site.functions";
 import { GuideButton } from "@/components/guide";
-import type { Analysis } from "@/lib/store";
+import type { Analysis, GuideTopic } from "@/lib/store";
 
 export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; mode: "executive" | "detailed" }) {
   const report = buildReport(run, unit);
@@ -64,36 +64,29 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         </p>
       )}
 
-      <section className="bg-card p-5">
-        <h2 className="flex items-center gap-2 font-serif text-3xl">
-          Buyer jobs
-          <GuideButton topic="reading" label="How buyer jobs are read" />
-        </h2>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed">{jobHeadline(report.intel.jobs)}</p>
-        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-          <JobChart jobs={report.intel.jobs} />
-          <div className="grid gap-3 md:grid-cols-2">
-            {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
-              <article key={job.id} className="border border-line p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-serif text-xl">{job.label}</h3>
-                  <span className={jobTone(job.result)}>{jobWord(job.result)}</span>
-                </div>
-                <p className="mt-1 text-xs text-muted">{job.questions} question{job.questions === 1 ? "" : "s"} · {job.buyer}</p>
-                <p className="mt-2 text-sm leading-relaxed">{jobLine(job)}</p>
-              </article>
-            ))}
-          </div>
+      <Panel
+        title="Buyer jobs"
+        topic="reading"
+        chart={<JobChart jobs={report.intel.jobs} />}
+      >
+        <p className="text-sm leading-relaxed">{jobHeadline(report.intel.jobs)}</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
+            <article key={job.id} className="border border-line p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-serif text-xl">{job.label}</h3>
+                <span className={jobTone(job.result)}>{jobWord(job.result)}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">{job.questions} question{job.questions === 1 ? "" : "s"} · {job.buyer}</p>
+              <p className="mt-2 text-sm leading-relaxed">{jobLine(job)}</p>
+            </article>
+          ))}
         </div>
-      </section>
+      </Panel>
 
       {report.secondRead.length > 0 && (
-        <section className="bg-card p-5">
-          <h2 className="flex items-center gap-2 font-serif text-2xl">
-            Model against model
-            <GuideButton topic="reading" label="How a disagreement is read" />
-          </h2>
-          <p className="mt-1 text-sm text-muted">
+        <Panel title="Model against model" topic="models" chart={<ModelChart rows={report.secondRead} />}>
+          <p className="text-sm text-muted">
             {report.secondRead.filter((row) => !row.same).length} of {report.secondRead.length} questions split. A split is not the market.
           </p>
           <div className="mt-4 space-y-4">
@@ -111,12 +104,11 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               </article>
             ))}
           </div>
-        </section>
+        </Panel>
       )}
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">Claims</h2>
-        <div className="mt-3 space-y-3">
+      <Panel title="Claims" topic="claims" chart={<ClaimChart report={report} />}>
+        <div className="space-y-3">
           {groupedClaims(report.intel.claims.filter((claim) => claim.verdict !== "exclusive")).slice(0, mode === "executive" ? 4 : 10).map((group) => (
             <article key={group.question} className="border border-line p-4">
               <h3 className="font-semibold text-navy">{group.question}</h3>
@@ -137,14 +129,10 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
             <p className="text-sm text-muted">No contradicted claim and no missing source in the answers in hand.</p>
           )}
         </div>
-      </section>
+      </Panel>
 
-      <section className="bg-card p-5">
-        <h2 className="flex items-center gap-2 font-serif text-2xl">
-          Who the model trusted
-          <GuideButton topic="sources" label="What the source labels mean" />
-        </h2>
-        <table className="mt-3 w-full text-left text-sm">
+      <Panel title="Who the model trusted" topic="trusted" chart={<TrustChart report={report} />}>
+        <table className="w-full text-left text-sm">
           <thead className="text-xs tracking-wide text-faint">
             <tr>
               <th className="py-2 font-semibold">Host</th>
@@ -167,11 +155,10 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
             ))}
           </tbody>
         </table>
-      </section>
+      </Panel>
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">What to publish</h2>
-        <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm">
+      <Panel title="What to publish" topic="publish" chart={<PublishChart report={report} />}>
+        <ol className="list-decimal space-y-3 pl-5 text-sm">
           {report.intel.publishes.slice(0, mode === "executive" ? 3 : 6).map((item) => (
             <li key={`${item.question}-${item.work}`}>
               <span className="font-semibold text-navy">{item.work}.</span> {item.because}
@@ -179,27 +166,23 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               <span className="mt-1 block break-all text-link">{item.url}</span>
             </li>
           ))}
+          {report.intel.publishes.length === 0 && <li className="list-none text-muted">Nothing in these answers needs a new page.</li>}
         </ol>
-      </section>
+      </Panel>
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-3xl">{report.narrative}</h2>
-        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
+      <Panel title="Scoreboard" topic="scoreboard" chart={<ScoreChart report={report} />}>
+        <p className="font-serif text-2xl text-navy">{report.narrative}</p>
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
           <Kpi label="Share of voice" value={`${report.share}%`} />
           <Kpi label="First pick" value={`${report.first}/${report.n}`} />
           <Kpi label="In the answer" value={`${report.named}/${report.n}`} />
           <Kpi label="Owned URL" value={`${report.cited}/${report.n}`} />
           <Kpi label="Weighted score" value={String(report.you.score)} />
         </div>
-      </section>
+      </Panel>
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">Mention math</h2>
-        <p className="mt-2 text-sm text-muted">
-          This is who was named. It is not the decision. A shared seat with the OEM counts above. A missing URL is a citation gap, not the loss of that seat. Compare is weighted 4×, best-of 3×, judgment 2×, a lookup 1×.
-        </p>
-        <RankChart report={report} />
-        <ol className="mt-4 space-y-2 text-sm">
+      <Panel title="Mention math" topic="mention" chart={<RankChart report={report} />}>
+        <ol className="space-y-2 text-sm">
           {report.standings.slice(0, mode === "executive" ? 4 : 8).map((row, i) => (
             <li key={row.name} className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-2">
               <span>
@@ -211,13 +194,11 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
             </li>
           ))}
         </ol>
-      </section>
+      </Panel>
 
       {mode === "detailed" && (
-        <section className="bg-card p-5">
-          <h2 className="font-serif text-2xl">By question type</h2>
-          <p className="mt-1 text-sm text-muted">First pick, shortlist, and an owned URL in each band. Compare sits at the top because it is weighted 4×.</p>
-          <div className="mt-3 overflow-x-auto">
+        <Panel title="By question type" topic="intents" chart={<IntentChart report={report} />}>
+          <div className="overflow-x-auto">
             <table className="w-full min-w-[36rem] text-left text-sm">
               <thead className="text-xs tracking-wide text-faint">
                 <tr>
@@ -243,13 +224,11 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               </tbody>
             </table>
           </div>
-        </section>
+        </Panel>
       )}
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">What to do next</h2>
-        <p className="mt-1 text-sm text-muted">Each item is one question. The test is that question, not the average.</p>
-        <p className="mt-2 text-sm leading-relaxed">
+      <Panel title="What to do next" topic="actions" chart={<PlayChart report={report} />}>
+        <p className="text-sm leading-relaxed">
           {site === "checking" && "Checking https://jetsupport.com/llms.txt."}
           {site === "yes" && "llms.txt is on jetsupport.com. The model did not need to cite the file. It needs the file to list the page for each question below. llm.txt is not the file models look for."}
           {site === "no" && "llms.txt is not on jetsupport.com, and llm.txt is not either. Models look for https://jetsupport.com/llms.txt. Publish it with one line per page below. The file does not answer the question. The page does."}
@@ -274,35 +253,29 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           ))}
           {report.plays.length === 0 && <p className="text-sm text-muted">No question in this run needs a page. jetsupport.com was source rank 1 where it was the answer.</p>}
         </div>
-      </section>
+      </Panel>
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">Where the sources came from</h2>
-        <p className="mt-1 text-sm leading-relaxed text-muted">
-          A source is a page the model searched and chose to attach. Rank 1 is the first host it kept. It is not a backlink on your site. A host trumps you on a question when it is attached and jetsupport.com is missing or later in that list.
+      <Panel title="Where the sources came from" topic="sources" chart={<><SourceChart report={report} /><QuestionChart report={report} /></>}>
+        <p className="text-sm leading-relaxed text-muted">
+          A source is a page the model searched and chose to attach. Rank 1 is the first host it kept. It is not a backlink on your site.
         </p>
-        <SourceChart report={report} />
-        <QuestionChart report={report} />
-      </section>
+      </Panel>
 
       {(mode === "detailed" || report.peers.length > 0) && (
-        <section className="bg-card p-5">
-          <h2 className="font-serif text-2xl">How peers sat next to you</h2>
-          <ul className="mt-3 space-y-2 text-sm leading-relaxed">
+        <Panel title="How peers sat next to you" topic="peersat" chart={<PeerChart report={report} />}>
+          <ul className="space-y-2 text-sm leading-relaxed">
             {report.peers.length === 0 && <li className="text-muted">No peer was named often enough to rank against you.</li>}
             {report.peers.slice(0, mode === "executive" ? 3 : 5).map((peer) => (
               <li key={peer.name}>{peer.line}</li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
 
       {mode === "detailed" && (
         <>
-          <section className="bg-card p-5">
-            <h2 className="font-serif text-2xl">Domain analysis</h2>
-            <p className="mt-1 text-sm text-muted">Whose hosts the model attached, and what to do about it.</p>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed">
+          <Panel title="Domain analysis" topic="domains" chart={<SourceChart report={report} />}>
+            <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
               {report.domains[0] && (
                 <li>
                   Most-cited host: {report.domains[0].host} ({report.domains[0].kind}, {report.domains[0].count}). Put the comparison on jetsupport.com so the model does not have to rent that host.
@@ -313,21 +286,20 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
                 {report.ownedUrls.length ? ` URLs used: ${report.ownedUrls.map((u) => u.url).join(", ")}.` : " No jetsupport.com URL was attached."}
               </li>
               {report.domains.filter((d) => d.kind === "Rival").length > 0 && (
-                <li>Rival sites cited: {report.domains.filter((d) => d.kind === "Rival").map((d) => d.host).join(", ")}. Those pages are winning the source slot you want.</li>
+                <li>Peer sites cited: {report.domains.filter((d) => d.kind === "Rival").map((d) => d.host).join(", ")}. Those pages are winning the source slot you want.</li>
               )}
               {report.domains.filter((d) => d.kind === "Trade").length > 0 && (
                 <li>Trade press cited: {report.domains.filter((d) => d.kind === "Trade").map((d) => d.host).join(", ")}. Useful, and not your page.</li>
               )}
               {!report.domains.length && <li>This run attached no URL. A mention with no source cannot be improved by a backlink. It needs a page.</li>}
             </ol>
-          </section>
+          </Panel>
 
-          <section className="bg-card p-5">
-            <h2 className="font-serif text-2xl">Your URLs, and the file that is missing</h2>
+          <Panel title="Your URLs" topic="owned" chart={<OwnedChart report={report} />}>
             {report.ownedUrls.length === 0 ? (
-              <p className="mt-2 text-sm">No jetsupport.com URL was used. There is no owned backlink in this run.</p>
+              <p className="text-sm">No jetsupport.com URL was used. There is no owned backlink in this run.</p>
             ) : (
-              <ul className="mt-2 space-y-1 text-sm">
+              <ul className="space-y-1 text-sm">
                 {report.ownedUrls.map((item) => (
                   <li key={`${item.url}-${item.question}`} className="break-all">
                     {item.url}
@@ -341,12 +313,10 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               {site === "yes" && "llms.txt is on jetsupport.com. None of these answers cited it. Point it at the comparison pages, then run again."}
               {site === "no" && "llms.txt is not on jetsupport.com (llm.txt is not either). Publish https://jetsupport.com/llms.txt with the comparison URLs. The model had no map of your pages."}
             </p>
-          </section>
+          </Panel>
 
-          <section className="bg-card p-5">
-            <h2 className="font-serif text-2xl">Questions you can optimize</h2>
-            <p className="mt-1 text-sm text-muted">Each line says whether you lost the question type, or whether a page would fill it.</p>
-            <ul className="mt-3 space-y-3">
+          <Panel title="Questions you can optimize" topic="optimize" chart={<LossChart report={report} />}>
+            <ul className="space-y-3">
               {report.losses.map((loss) => (
                 <li key={loss.text} className="border-t border-line pt-3 text-sm">
                   <p className="font-semibold text-navy">{loss.text}</p>
@@ -359,11 +329,10 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               ))}
               {report.losses.length === 0 && <li className="text-sm text-muted">Nothing to optimize. You were the buy and the source on every answer in hand.</li>}
             </ul>
-          </section>
+          </Panel>
 
-          <section className="bg-card p-5">
-            <h2 className="font-serif text-2xl">Articles and backlinks</h2>
-            <ul className="mt-3 space-y-2 text-sm">
+          <Panel title="Articles and backlinks" topic="articles" chart={<ArticleChart report={report} />}>
+            <ul className="space-y-2 text-sm">
               {report.articles.map((item) => (
                 <li key={item.url}>
                   <span className="font-semibold text-navy">{item.title}</span>
@@ -377,19 +346,195 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
                   <span className="font-semibold text-navy">{item.host}</span> · cited on {item.count}. {item.note}
                 </li>
               ))}
-              {report.backlinks.length === 0 && <li className="text-muted">No rival or trade host to chase. The work is a page on your domain.</li>}
+              {report.backlinks.length === 0 && <li className="text-muted">No peer or trade host to chase. The work is a page on your domain.</li>}
             </ul>
-          </section>
+          </Panel>
         </>
       )}
 
-      <section className="bg-card p-5">
-        <h2 className="font-serif text-2xl">Copy this brief</h2>
-        <p className="mt-1 text-sm text-muted">The pages to write, and where the two models split. Paste it as it is.</p>
-        <pre className="mt-3 whitespace-pre-wrap border border-line bg-rail p-4 text-sm leading-relaxed">{report.brief}</pre>
-      </section>
+      <Panel title="Copy this brief" topic="brief" chart={<BriefChart report={report} />}>
+        <pre className="whitespace-pre-wrap border border-line bg-rail p-4 text-sm leading-relaxed">{report.brief}</pre>
+      </Panel>
     </div>
   );
+}
+
+const tip = { border: "1px solid #E1E5EA", borderRadius: 0, boxShadow: "none", fontSize: 12, color: "#162852" };
+
+function Panel({ title, topic, chart, children }: { title: string; topic: GuideTopic; chart?: ReactNode; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="border border-line bg-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+          {title}
+          <GuideButton topic={topic} label={`About ${title}`} />
+        </h2>
+        {children && (
+          <button type="button" className="shrink-0 text-sm font-semibold text-link" onClick={() => setOpen((value) => !value)}>
+            {open ? "Hide detail" : "Detail"}
+          </button>
+        )}
+      </div>
+      {chart}
+      {open && children && <div className="mt-4 border-t border-line pt-4">{children}</div>}
+    </section>
+  );
+}
+
+function Bars({
+  data,
+  bars,
+}: {
+  data: Record<string, string | number>[];
+  bars: { key: string; fill: string; name: string }[];
+}) {
+  if (!data.length) return <p className="mt-3 text-sm text-muted">Nothing to chart in this run.</p>;
+  return (
+    <div className="mt-4 h-64">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 8 }}>
+          <CartesianGrid vertical={false} stroke="#e1e5ea" />
+          <XAxis dataKey="name" stroke="#6b7785" fontSize={11} interval={0} angle={-18} textAnchor="end" height={56} />
+          <YAxis allowDecimals={false} stroke="#6b7785" fontSize={12} width={28} />
+          <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
+          {bars.map((bar) => (
+            <Bar key={bar.key} dataKey={bar.key} name={bar.name} fill={bar.fill} barSize={14} />
+          ))}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function ModelChart({ rows }: { rows: Report["secondRead"] }) {
+  const a = rows[0]?.primaryModel || "Model 1";
+  const b = rows[0]?.otherModel || "Model 2";
+  const data = [
+    { name: "First pick", one: rows.filter((row) => row.primaryFirst).length, two: rows.filter((row) => row.otherFirst).length },
+    { name: "Named", one: rows.filter((row) => row.primaryNamed).length, two: rows.filter((row) => row.otherNamed).length },
+    { name: "Owned URL", one: rows.filter((row) => row.primaryCited).length, two: rows.filter((row) => row.otherCited).length },
+    { name: "Absent", one: rows.filter((row) => !row.primaryNamed).length, two: rows.filter((row) => !row.otherNamed).length },
+  ];
+  return (
+    <>
+      <Bars data={data} bars={[{ key: "one", fill: "#162852", name: a }, { key: "two", fill: "#629CCD", name: b }]} />
+      <p className="text-xs text-muted">
+        <span className="mr-2 inline-block h-2 w-3 bg-navy align-middle" /> {a}
+        <span className="ml-4 mr-2 inline-block h-2 w-3 bg-[#629CCD] align-middle" /> {b}
+      </p>
+    </>
+  );
+}
+
+function ClaimChart({ report }: { report: Report }) {
+  const counts = new Map<string, number>();
+  for (const claim of report.intel.claims) {
+    if (claim.verdict === "exclusive") continue;
+    const label = verdictLabel(claim.verdict);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const data = [...counts.entries()].map(([name, value]) => ({ name, value }));
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Answers" }]} />;
+}
+
+function TrustChart({ report }: { report: Report }) {
+  const data = report.intel.trusted.slice(0, 6).map((host) => ({ name: host.host.replace(/^www\./, ""), value: host.count }));
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Times cited" }]} />;
+}
+
+function PublishChart({ report }: { report: Report }) {
+  const counts = new Map<string, number>();
+  for (const item of report.intel.publishes) counts.set(item.work, (counts.get(item.work) ?? 0) + 1);
+  const data = [...counts.entries()].map(([name, value]) => ({ name, value }));
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Pages" }]} />;
+}
+
+function ScoreChart({ report }: { report: Report }) {
+  const voice = report.n ? Math.round((report.share / 100) * report.n) : 0;
+  const data = [
+    { name: "First pick", value: report.first },
+    { name: "Named", value: report.named },
+    { name: "Owned URL", value: report.cited },
+    { name: "Voice", value: voice },
+  ];
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Answers" }]} />;
+}
+
+function IntentChart({ report }: { report: Report }) {
+  const data = report.bands.map((band) => ({
+    name: band.label.split("—")[0].trim(),
+    first: band.firstPick,
+    short: band.shortlisted,
+    cited: band.cited,
+  }));
+  return (
+    <Bars
+      data={data}
+      bars={[
+        { key: "first", fill: "#162852", name: "First pick" },
+        { key: "short", fill: "#629CCD", name: "Shortlisted" },
+        { key: "cited", fill: "#9aa5b2", name: "Owned URL" },
+      ]}
+    />
+  );
+}
+
+function PlayChart({ report }: { report: Report }) {
+  const data = report.plays.slice(0, 6).map((play, index) => ({
+    name: `Q${index + 1}`,
+    ahead: play.ahead.length || (play.yourRank ? 0 : report.n ? 1 : 0),
+  }));
+  return (
+    <>
+      <Bars data={data} bars={[{ key: "ahead", fill: "#162852", name: "Sources ahead of you" }]} />
+      {data.length > 0 && <p className="text-xs text-muted">Q1 is the first question in Detail. Height is how many sources sit ahead of jetsupport.com.</p>}
+    </>
+  );
+}
+
+function PeerChart({ report }: { report: Report }) {
+  const data = report.peers.slice(0, 6).map((peer) => ({ name: peer.name, withYou: peer.withYou, tookBuy: peer.tookBuy }));
+  return (
+    <Bars
+      data={data}
+      bars={[
+        { key: "withYou", fill: "#629CCD", name: "Named with you" },
+        { key: "tookBuy", fill: "#162852", name: "Took the buy" },
+      ]}
+    />
+  );
+}
+
+function OwnedChart({ report }: { report: Report }) {
+  const data = [
+    { name: "Cited you", value: report.cited },
+    { name: "Did not", value: Math.max(0, report.n - report.cited) },
+  ];
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Answers" }]} />;
+}
+
+function LossChart({ report }: { report: Report }) {
+  const counts = new Map<string, number>();
+  for (const loss of report.losses) counts.set(loss.kind, (counts.get(loss.kind) ?? 0) + 1);
+  const data = [...counts.entries()].map(([name, value]) => ({ name, value }));
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Questions" }]} />;
+}
+
+function ArticleChart({ report }: { report: Report }) {
+  const data = [
+    { name: "Pages to write", value: report.articles.length },
+    { name: "Hosts already cited", value: report.backlinks.length },
+  ];
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Count" }]} />;
+}
+
+function BriefChart({ report }: { report: Report }) {
+  const data = [
+    { name: "Pages to write", value: report.plays.length },
+    { name: "Model splits", value: report.secondRead.filter((row) => !row.same).length },
+  ];
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Count" }]} />;
 }
 
 function jobWord(result: JobBoard["result"]) {
@@ -436,6 +581,7 @@ function JobChart({ jobs }: { jobs: JobBoard[] }) {
             <CartesianGrid vertical={false} stroke="#e1e5ea" />
             <XAxis dataKey="name" stroke="#6b7785" fontSize={12} />
             <YAxis domain={[0, 3]} ticks={[0, 1, 2, 3]} width={28} stroke="#6b7785" fontSize={12} />
+            <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
             <Bar dataKey="score" barSize={18}>
               {data.map((row) => (
                 <Cell key={row.name} fill={row.fill} />
@@ -465,6 +611,7 @@ function SourceChart({ report }: { report: Report }) {
             <CartesianGrid horizontal={false} stroke="#e1e5ea" />
             <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={12} />
             <YAxis type="category" dataKey="name" width={150} stroke="#6b7785" fontSize={12} />
+            <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
             <Bar dataKey="count" barSize={10}>
               {data.map((row) => (
                 <Cell key={row.name} fill={row.fill} />
@@ -498,6 +645,7 @@ function QuestionChart({ report }: { report: Report }) {
             <CartesianGrid vertical={false} stroke="#e1e5ea" />
             <XAxis dataKey="name" interval={0} angle={-25} textAnchor="end" height={70} stroke="#6b7785" fontSize={11} />
             <YAxis allowDecimals={false} stroke="#6b7785" fontSize={12} />
+            <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
             <Bar dataKey="ahead" fill="#162852" barSize={18} />
           </BarChart>
         </ResponsiveContainer>
@@ -563,6 +711,7 @@ function RankChart({ report }: { report: Report }) {
           <CartesianGrid horizontal={false} stroke="#e1e5ea" />
           <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={12} />
           <YAxis type="category" dataKey="name" width={140} stroke="#6b7785" fontSize={12} />
+          <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
           <Bar dataKey="first" name="First pick" fill="#162852" barSize={8} />
           <Bar dataKey="short" name="Shortlisted" fill="#9aa5b2" barSize={8} />
         </BarChart>

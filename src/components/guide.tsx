@@ -130,16 +130,110 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   reading: {
     title: "Buyer jobs",
     body: [
-      "A buyer job is the decision the question is really asking. The words on the card are the result. The chart is the same result as a height: 3 is held alone, 2 is beside the manufacturer, 1 is mentioned but not clean, 0 is missed.",
-      "Select is the acquisition. Who should be on the aircraft. These are the compare and best-of questions.",
-      "Keep is after the aircraft is bought. Will the funds transfer at sale, and will the program pay when something breaks. Trust, transfer, and an aircraft-on-ground question sit here.",
-      "Price is the hourly rate and what the aircraft costs to run. That is a lookup. It is not the program decision.",
-      "Operate is how the program works, and how a part gets onto the aircraft.",
-      "Held alone means the model recommended JSSI, and a manufacturer did not take that sentence.",
-      "Beside the OEM means JSSI is named next to GE, Pratt, Rolls-Royce, or Honeywell, and the answer says what is different: independent, Tip-to-Tail, or that the engine funds transfer. That is a win for an independent. The manufacturer publishes the fact sheet and will be cited. Do not call that citation a loss.",
-      "Not clean means JSSI is in the answer, but the difference is missing, or jetsupport.com was not the page attached.",
-      "Missed means JSSI was left out while another program was the answer, or a sentence is false. False means the model called JSSI a manufacturer, an insurer, or the cheapest, or it mixed up Traxxall, Conklin, or Aviation Capital.",
-      "A job with no question in the run is not shown. Two models that disagree are not the market. Brief neither until they agree.",
+      "A buyer job is the decision the question is really asking. The chart height is the result: 3 is held alone, 2 is beside the manufacturer, 1 is mentioned but not clean, 0 is missed.",
+      "Select is the acquisition. Keep is whether the funds transfer and the event is covered. Price is a cost lookup, not the program decision. Operate is how the program works and how a part gets on the aircraft.",
+      "Beside the OEM is a win. GE, Pratt, Rolls-Royce, and Honeywell publish the fact sheet and will be cited. It is a miss only when JSSI is left out, or a sentence is false.",
+      "Open Detail for the words. Hover a bar for the height.",
+    ],
+  },
+  models: {
+    title: "Model against model",
+    body: [
+      "The same question was sent to two models. Navy is model 1. Blue is model 2.",
+      "First pick means that model recommended JSSI. Named means JSSI is in the answer. Owned URL means jetsupport.com was attached. Absent means JSSI was not named.",
+      "A split is not the market. Do not brief a question until both bars agree. Hover a bar for the count. Detail is the question and both answers.",
+    ],
+  },
+  claims: {
+    title: "Claims",
+    body: [
+      "Each bar is a kind of sentence the model wrote. False means it contradicts a product fact. Closed out means another program was the answer and JSSI was not offered.",
+      "Seat, condition missing means JSSI sits beside the manufacturer but the answer never says independent, Tip-to-Tail, or that the funds transfer.",
+      "Hover a bar for the count. Detail is the question and the sentence.",
+    ],
+  },
+  trusted: {
+    title: "Who the model trusted",
+    body: [
+      "A host is a site the model attached. The bar is how many answers used it.",
+      "Owned is jetsupport.com. OEM program is the manufacturer’s fact sheet, and citing it beside JSSI is normal. Independent, tracking, lender, and trade are the other seats.",
+    ],
+  },
+  publish: {
+    title: "What to publish",
+    body: [
+      "Each bar is a kind of page the answers still need. The label is the work, not the question.",
+      "Detail names the question and the URL to publish. A page is done only when that question cites jetsupport.com.",
+    ],
+  },
+  scoreboard: {
+    title: "Scoreboard",
+    body: [
+      "These four bars are the first model only. Share of voice is answers where JSSI is named, cited, or the first pick.",
+      "First pick is the recommendation. In the answer is a mention. Owned URL is jetsupport.com attached. A mention without the URL is not a citation.",
+    ],
+  },
+  mention: {
+    title: "Mention math",
+    body: [
+      "This chart is who was named, not who should be chosen. Navy is first pick. Gray is shortlisted.",
+      "A shared seat with the manufacturer is not on this chart as a loss. Compare is weighted 4×, a lookup 1×. Hover a bar for the count.",
+    ],
+  },
+  intents: {
+    title: "By question type",
+    body: [
+      "Each group is one kind of question. Navy is first pick, blue is shortlisted, gray is an owned URL.",
+      "Compare sits highest because a buyer is choosing. A lookup can be perfect and still not be the program decision.",
+    ],
+  },
+  actions: {
+    title: "What to do next",
+    body: [
+      "One bar is one question that is not held. The height is how many sources sit ahead of jetsupport.com. No bar means you were not cited at all.",
+      "Detail is the question, who outranks you, and the sentence the page has to say.",
+    ],
+  },
+  peersat: {
+    title: "How peers sat next to you",
+    body: [
+      "Each bar is a peer the answers named often enough to rank. It is not the full peer list.",
+      "A manufacturer ahead of you on a compare is the contest. A manufacturer cited beside you, with the difference said, is not.",
+    ],
+  },
+  domains: {
+    title: "Domain analysis",
+    body: [
+      "This is whose site the model attached, counted across the run. Rank on a single question is in What to do next.",
+      "Your site should be the navy bar. If a peer or a magazine is taller, that host is doing the job your page should do.",
+    ],
+  },
+  owned: {
+    title: "Your URLs",
+    body: [
+      "The navy bar is answers that attached jetsupport.com. The gray bar is answers that did not.",
+      "llms.txt is the map models look for at jetsupport.com/llms.txt. llm.txt is not that file. The map does not answer the question. The page does.",
+    ],
+  },
+  optimize: {
+    title: "Questions you can optimize",
+    body: [
+      "Each bar is a reason a question is still open: you were not the buy, or the page was missing.",
+      "Detail is the question, the weight, and the URL to publish. A 4× compare comes before a 1× lookup.",
+    ],
+  },
+  articles: {
+    title: "Articles and backlinks",
+    body: [
+      "Navy is pages to write on jetsupport.com. Gray is outside hosts the model is already citing.",
+      "Do not chase a backlink before the page exists. The model cites a page, not a request for a link.",
+    ],
+  },
+  brief: {
+    title: "Copy this brief",
+    body: [
+      "The chart is how many pages to write, and how many questions the two models split.",
+      "Detail is the paste-ready note. A split question is not briefed as the market.",
     ],
   },
   progress: {
