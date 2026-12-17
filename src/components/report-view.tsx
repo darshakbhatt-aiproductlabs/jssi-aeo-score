@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { buildReport, type Report } from "@/lib/report";
+import { fanBoard, gapWord } from "@/lib/fan";
 import type { JobBoard } from "@/lib/intelligence";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { probeSite } from "@/lib/site.functions";
@@ -179,6 +180,10 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           <Kpi label="Owned URL" value={`${report.cited}/${report.n}`} />
           <Kpi label="Weighted score" value={String(report.you.score)} />
         </div>
+      </Panel>
+
+      <Panel title="Retrieved or cited" topic="fanout" chart={<FanChart run={run} />}>
+        <FanDetail run={run} limit={mode === "executive" ? 4 : 12} />
       </Panel>
 
       <Panel title="Mention math" topic="mention" chart={<RankChart report={report} />}>
@@ -535,6 +540,42 @@ function BriefChart({ report }: { report: Report }) {
     { name: "Model splits", value: report.secondRead.filter((row) => !row.same).length },
   ];
   return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Count" }]} />;
+}
+
+function FanChart({ run }: { run: Analysis }) {
+  const board = fanBoard(run.rows.filter((row) => row.read !== "second"));
+  if (!board.recorded) return <p className="mt-3 text-sm text-muted">This run did not record the searches. Run it again to see what was read and what was cited.</p>;
+  const data = [
+    { name: "Cited", value: board.cited },
+    { name: "Read, dropped", value: board.synthesis },
+    { name: "Never found", value: board.retrieval },
+    { name: "From memory", value: board.memory },
+  ].filter((row) => row.value > 0);
+  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Questions" }]} />;
+}
+
+function FanDetail({ run, limit }: { run: Analysis; limit: number }) {
+  const board = fanBoard(run.rows.filter((row) => row.read !== "second"));
+  if (!board.recorded) return <p className="text-sm text-muted">Nothing was recorded.</p>;
+  return (
+    <div className="space-y-4 text-sm">
+      {board.hitlist.length > 0 && (
+        <p>
+          Cited instead of you: {board.hitlist.map((item) => `${item.host} (${item.kind}, ${item.n})`).join("; ")}.
+        </p>
+      )}
+      <ul className="space-y-3">
+        {board.questions.slice(0, limit).map((row) => (
+          <li key={row.question} className="border-t border-line pt-3">
+            <p className="font-semibold text-navy">{row.question}</p>
+            <p className="mt-1 text-muted">{gapWord(row.gap)} · {row.form === "inline" ? "Inline link" : row.form === "unlinked" ? "Unlinked mention" : "No mention"}</p>
+            {row.queries.length > 0 && <p className="mt-1">Searches: {row.queries.join(" · ")}</p>}
+            {row.dropped.length > 0 && <p className="mt-1 break-all">Opened and dropped: {row.dropped.join(", ")}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function jobWord(result: JobBoard["result"]) {

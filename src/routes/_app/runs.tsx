@@ -11,6 +11,7 @@ import { engineStatus } from "@/lib/desk.functions";
 import { engines, estimateUsd, GLANCE_BATCH, money, modelById, openaiModels, plans, secondModel, type EngineId, type PlanId } from "@/lib/engines";
 import { seatFor } from "@/data/market";
 import { runGlance } from "@/lib/run.functions";
+import { fanFrom } from "@/lib/fan";
 import { scoreAnswer } from "@/lib/score";
 import { emptyFilters, useApp, type GuideTopic, type SavedSetup } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -190,8 +191,16 @@ function RunsPage() {
     });
     if (deskEmail) record(deskEmail, "run", `Started “${name.trim()}” on ${primary}${also ? ` and ${other}` : ""}, ${batch.length} questions`);
     navigate({ to: "/results" });
-    const scoredRow = (row: PromptRow, answer: string, read: "primary" | "second") => {
+    const scoredRow = (
+      row: PromptRow,
+      pack: { answer: string; queries?: string[]; read?: string[]; cites?: { url: string; title: string }[] },
+      read: "primary" | "second",
+    ) => {
       const seat = row.moment && row.persona ? { moment: row.moment, persona: row.persona } : seatFor(row.id, row.bu, row.intent, row.product);
+      const scored = scoreAnswer(pack.answer);
+      const citedUrls = (pack.cites ?? []).map((item) => item.url);
+      const sources = Array.from(new Set([...scored.sources, ...citedUrls]));
+      const cited = scored.cited || sources.some((url) => /jetsupport\.com|jssi\.com/i.test(url));
       return {
         promptId: row.id,
         text: fill(row.text, rivalNames),
@@ -202,9 +211,13 @@ function RunsPage() {
         persona: seat.persona,
         read,
         engine: read === "second" ? modelById(other).label : modelById(primary).label,
-        answer,
+        answer: pack.answer,
         live: true,
-        ...scoreAnswer(answer),
+        ...scored,
+        sources,
+        cited,
+        missing: !scored.named && !cited,
+        fan: fanFrom({ named: scored.named, cited, queries: pack.queries, read: pack.read, cites: pack.cites }),
       };
     };
     try {
@@ -223,7 +236,10 @@ function RunsPage() {
           patchRun(id, { status: "error", error: res.error });
           return;
         }
-        appendRunRows(id, slice.map((row) => scoredRow(row, res.answers.find((item) => item.id === row.id)?.answer ?? "", "primary")));
+        appendRunRows(id, slice.map((row) => {
+          const pack = res.answers.find((item) => item.id === row.id);
+          return scoredRow(row, pack ?? { answer: "" }, "primary");
+        }));
         patchRun(id, { model: res.model });
       }
       if (also) {
@@ -242,7 +258,10 @@ function RunsPage() {
             patchRun(id, { status: "error", error: res.error });
             return;
           }
-          appendRunRows(id, slice.map((row) => scoredRow(row, res.answers.find((item) => item.id === row.id)?.answer ?? "", "second")));
+          appendRunRows(id, slice.map((row) => {
+            const pack = res.answers.find((item) => item.id === row.id);
+            return scoredRow(row, pack ?? { answer: "" }, "second");
+          }));
         }
       }
       patchRun(id, { status: "done", error: undefined });

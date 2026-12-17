@@ -297,6 +297,18 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
       "If a batch fails, the bar stops and the error is written here. Answers that already came back stay.",
     ],
   },
+  fanout: {
+    title: "Retrieved or cited",
+    body: [
+      "Cited. jetsupport.com was one of the links inside the answer.",
+      "Read, not cited. The model opened a jetsupport.com page and then left it out. The page was found. The writing did not earn the sentence. Put the direct answer in the first paragraph.",
+      "Never found. jetsupport.com was not in the pages it read. The searches it actually ran are listed under the question. Those are the wordings a page has to rank for.",
+      "Named from memory. JSSI is in the answer, no page of yours was opened, and no link was attached. The model is remembering, not citing.",
+      "No search. This answer did not record a web search. Older runs, and the chat fallback, look like this. Run the question again.",
+      "Inline. The link sits inside the answer. Unlinked. The name is there and the link is not.",
+      "Hit list. Third-party hosts cited on questions you lost. A trade magazine or a manufacturer page there is an outreach job, not a homepage rewrite. This is OpenAI’s search list, not Google AI Overviews. Gemini, Perplexity, and a browser of the consumer chat are not on this key.",
+    ],
+  },
   sources: {
     title: "Where the sources came from",
     body: [

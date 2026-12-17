@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Bu, Scope } from "@/data/bus";
 import type { Intent, PromptRow } from "@/data/prompts";
 import { DEFAULT_MODEL, modelById, type PlanId } from "@/lib/engines";
+import type { Fan } from "@/lib/fan";
 import type { Score } from "@/lib/score";
 
 export const DESK_ADMIN = "darshakbhatt94@gmail.com";
@@ -59,6 +60,7 @@ export type GuideTopic =
   | "brief"
   | "progress"
   | "sources"
+  | "fanout"
   | "desk"
   | "model"
   | "log"
@@ -79,6 +81,7 @@ export type AnswerRow = {
   moment?: string;
   persona?: string;
   read?: "primary" | "second";
+  fan?: Fan;
 } & Score;
 
 export type RunFilters = {
