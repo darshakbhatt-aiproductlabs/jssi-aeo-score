@@ -1,21 +1,21 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { activeUnits, productById, scopeOf, type Bu } from "@/data/bus";
-import { promptGroups } from "@/data/groups";
 import { defaultRivals, peersInScope } from "@/data/peers";
 import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
+import { personaLabel, type Persona } from "@/data/market";
 import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
-import { engines, estimateUsd, engineLine, GLANCE_BATCH, money, modelById, openaiModels, planBadge, plans, secondModel, type EngineStatus, type PlanId } from "@/lib/engines";
+import { estimateUsd, engineLine, GLANCE_BATCH, money, modelById, openaiModels, planBadge, plans, secondModel, type EngineStatus, type PlanId } from "@/lib/engines";
 import { seatFor } from "@/data/market";
 import { runGlance } from "@/lib/run.functions";
 import { fanFrom } from "@/lib/fan";
 import type { Evaluation } from "@/lib/judge";
 import { isOwned } from "@/lib/owned";
 import { scoreAnswer } from "@/lib/score";
-import { emptyFilters, useApp, type GuideTopic, type SavedSetup } from "@/lib/store";
+import { emptyFilters, useApp, type SavedSetup } from "@/lib/store";
 import { cn, stamp } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/runs")({
@@ -23,6 +23,21 @@ export const Route = createFileRoute("/_app/runs")({
 });
 
 const intents: Intent[] = ["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"];
+const personas: { id: "all" | Persona; label: string }[] = [
+  { id: "all", label: "All personas" },
+  { id: "dom", label: "DOM" },
+  { id: "owner", label: "Owner" },
+  { id: "broker", label: "Broker" },
+  { id: "technician", label: "Technician" },
+  { id: "pilot", label: "Chief Pilot" },
+];
+const presets: { label: string; ids: string[] }[] = [
+  { label: "Core Benchmark (12)", ids: ["h01", "h07", "h23", "h34", "p01", "p12", "m01", "m12", "c05", "c07", "k01", "k10"] },
+  { label: "OEM Head-to-Head (15)", ids: ["h01", "h02", "h03", "h04", "h05", "h06", "h07", "h08", "h09", "h10", "h11", "h12", "h13", "h14", "h15"] },
+  { label: "Parts & AOG (8)", ids: ["p11", "p12", "p13", "p14", "p15", "p16", "p25", "p27"] },
+  { label: "Traxxall & AviatorMX (8)", ids: ["m01", "m02", "m03", "m08", "m12", "m13", "m15", "m24"] },
+  { label: "Pre-Buy, Conklin & Finance (8)", ids: ["k01", "k02", "k10", "k16", "c01", "c07", "c09", "k18"] },
+];
 
 function RunsPage() {
   const { product, unit, bu, productId } = useFocus();
@@ -57,7 +72,8 @@ function RunsPage() {
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
   const [keys, setKeys] = useState<EngineStatus | null>(null);
-  const [openFold, setOpenFold] = useState<"groups" | "filters" | "rivals" | "add" | "saved" | null>(null);
+  const [panel, setPanel] = useState<"build" | "peers" | "saved">("build");
+  const [addOpen, setAddOpen] = useState(false);
   const [inspect, setInspect] = useState<PromptRow | "run" | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
 
@@ -87,19 +103,15 @@ function RunsPage() {
     };
   }, []);
 
-  const groupCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const item of promptGroups) counts[item.id] = library.filter(item.match).length;
-    return counts;
-  }, [library]);
-
   const visible = useMemo(() => {
-    const chosen = promptGroups.find((g) => g.id === filters.group);
+    const query = (filters.search ?? "").trim().toLowerCase();
+    const persona = filters.persona ?? "all";
     return library.filter((row) => {
       if (filters.source === "pack" && row.id.startsWith("c-")) return false;
       if (filters.source === "custom" && !row.id.startsWith("c-")) return false;
-      if (chosen && !chosen.match(row)) return false;
+      if (query && !`${row.text} ${row.id} ${row.intent} ${row.bu} ${row.persona}`.toLowerCase().includes(query)) return false;
       if (filters.intent !== "all" && row.intent !== filters.intent) return false;
+      if (persona !== "all" && row.persona !== persona) return false;
       if (filters.voice === "clean" && row.asr) return false;
       if (filters.voice === "asr" && !row.asr) return false;
       if (filters.rivalFilter === "yes" && !row.text.includes("{RIVALS}")) return false;
@@ -118,9 +130,17 @@ function RunsPage() {
   const secondOn = Boolean(composer.second && plan === "glance");
   const calls = selected.length * passes * (secondOn ? 2 : 1) + followCount;
   const cost = estimateUsd(selected.length * passes + followCount, modelA) + (secondOn ? estimateUsd(selected.length * passes, modelB) : 0);
-  const chosenModel = modelById(modelA);
   const glanceReady = Boolean(keys?.openai && deskToken);
-  const activeGroup = promptGroups.find((item) => item.id === filters.group);
+  const filtersDirty = Boolean(
+    (filters.search ?? "") ||
+      (filters.persona ?? "all") !== "all" ||
+      filters.intent !== "all" ||
+      filters.voice !== "all" ||
+      filters.weight !== "any" ||
+      filters.unitFilter !== "all" ||
+      filters.source !== "all" ||
+      filters.rivalFilter !== "any",
+  );
 
   const fill = (text: string, names = pickedRivals) =>
     text.replace("{RIVALS}", names.map((r) => r.trim()).filter(Boolean).slice(0, 3).join(" vs ") || "the usual OEM programs");
@@ -135,6 +155,13 @@ function RunsPage() {
 
   function toggle(id: string) {
     setPicked(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]);
+  }
+
+  function applyPreset(ids: string[]) {
+    const have = new Set(library.map((row) => row.id));
+    setPicked(ids.filter((id) => have.has(id)));
+    patchFilters({ ...emptyFilters });
+    setPanel("build");
   }
 
   function questionsFor(setup: SavedSetup) {
@@ -307,7 +334,7 @@ function RunsPage() {
     });
     if (deskEmail) record(deskEmail, "run", `Saved “${runName.trim()}” for later`);
     setSavedNote("Saved. Open it any time from Saved runs. Nothing was sent.");
-    setOpenFold("saved");
+    setPanel("saved");
   }
 
   function openSetup(setup: SavedSetup) {
@@ -329,126 +356,176 @@ function RunsPage() {
 
   return (
     <div>
-      <p className="text-xs font-semibold tracking-[0.18em] text-muted">RUNS · {unit.full.toUpperCase()}</p>
-      <h1 className="mt-2 flex items-center gap-2 font-serif text-4xl font-medium tracking-tight">
-        Runs
-        <GuideButton topic="runs" label="About a run" />
-      </h1>
-      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">
-        Your selection stays when you leave this page. Save a run to keep it, or start Glance now. A schedule can come later.
-      </p>
-
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {plans.map((item) => {
-          const state = planBadge(item.id, keys);
-          const ready = state === "Live";
-          return (
-            <button
-              key={item.id}
-              onClick={() => patchComposer({ plan: item.id })}
-              className={cn("min-w-0 border bg-card p-4 text-left", plan === item.id ? "border-navy" : "border-line")}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-serif text-2xl">{item.title}</h2>
-                <span className={cn("shrink-0 whitespace-nowrap px-2 py-0.5 text-xs font-semibold", ready ? "bg-pine text-pine-ink" : "bg-chip text-muted")}>
-                  {state}
-                </span>
-              </div>
-              <p className="mt-2 text-sm text-muted">{engines.filter((e) => item.engines.includes(e.id)).map((e) => e.name).join(" · ")}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-4 grid min-w-0 gap-2">
-        <Fold
-          title="Groups"
-          topic="groups"
-          summary={activeGroup ? `${activeGroup.label} · ${groupCounts[activeGroup.id] ?? 0}` : `All groups · ${library.length}`}
-          open={openFold === "groups"}
-          onToggle={() => setOpenFold((cur) => (cur === "groups" ? null : "groups"))}
-        >
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => patchFilters({ group: "all" })}
-              className={cn("border px-3 py-2 text-sm", filters.group === "all" ? "border-navy bg-pine text-pine-ink" : "border-line bg-card")}
-            >
-              All
-            </button>
-            {promptGroups.map((item) => (
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold tracking-[0.18em] text-muted">RUNS · {unit.full.toUpperCase()}</p>
+          <h1 className="mt-1 flex items-center gap-2 font-serif text-3xl font-medium tracking-tight">
+            Runs
+            <GuideButton topic="runs" label="About a run" />
+          </h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {plans.map((item) => {
+            const state = planBadge(item.id, keys);
+            const ready = state === "Live";
+            return (
               <button
                 key={item.id}
-                onClick={() => patchFilters({ group: filters.group === item.id ? "all" : item.id })}
-                className={cn("border px-3 py-2 text-left text-sm", filters.group === item.id ? "border-navy bg-pine text-pine-ink" : "border-line bg-card")}
+                onClick={() => patchComposer({ plan: item.id })}
+                className={cn("border px-3 py-1.5 text-sm font-semibold", plan === item.id ? "border-navy bg-pine text-pine-ink" : "border-line bg-card text-navy")}
               >
-                <span className="font-semibold">{item.label}</span>
-                <span className="ml-2">{groupCounts[item.id] ?? 0}</span>
+                {item.title}
+                <span className={cn("ml-2 text-xs font-semibold", plan === item.id ? "text-pine-ink" : ready ? "text-success" : "text-muted")}>{state}</span>
               </button>
-            ))}
-          </div>
-        </Fold>
+            );
+          })}
+        </div>
+      </div>
 
-        <Fold
-          title="Filters"
-          topic="filters"
-          summary={filterSummary(filters)}
-          open={openFold === "filters"}
-          onToggle={() => setOpenFold((cur) => (cur === "filters" ? null : "filters"))}
-        >
-          <div className="grid gap-2 md:grid-cols-3">
-            <Select label="Source" value={filters.source} onChange={(value) => patchFilters({ source: value as typeof filters.source })} options={[["all", "Pack + custom"], ["pack", "Pack only"], ["custom", "Custom only"]]} />
-            <Select label="Intent" value={filters.intent} onChange={(value) => patchFilters({ intent: value as typeof filters.intent })} options={[["all", "All intents"], ...intents.map((item) => [item, item] as [string, string])]} />
-            <Select label="Voice" value={filters.voice} onChange={(value) => patchFilters({ voice: value as typeof filters.voice })} options={[["all", "Clean and ASR"], ["clean", "Clean only"], ["asr", "ASR only"]]} />
-            <Select label="Peers" value={filters.rivalFilter} onChange={(value) => patchFilters({ rivalFilter: value as typeof filters.rivalFilter })} options={[["any", "Peers: any"], ["yes", "Uses a peer slot"], ["no", "No peer slot"]]} />
-            <Select label="Unit" value={bu === "all" ? filters.unitFilter : bu} onChange={(value) => patchFilters({ unitFilter: value as typeof filters.unitFilter })} disabled={bu !== "all"} options={[["all", "All units"], ...activeUnits.map((item) => [item.id, item.label] as [string, string])]} />
-            <Select label="Weight" value={filters.weight} onChange={(value) => patchFilters({ weight: value })} options={[["any", "Any weight"], ["4", "4× Head-to-head"], ["3", "3× Shortlist"], ["2", "2× Judgment"], ["1", "1× Lookup"]]} />
-          </div>
-        </Fold>
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-b border-line">
+        {(["build", "peers", "saved"] as const).map((id) => (
+          <button
+            key={id}
+            onClick={() => setPanel(id)}
+            className={cn("border-b-2 px-3 py-2 text-sm font-semibold", panel === id ? "border-navy text-navy" : "border-transparent text-muted")}
+          >
+            {id === "build" ? "Build Run" : id === "peers" ? "Peers & {RIVALS}" : "Saved Setups"}
+          </button>
+        ))}
+        <button className="ml-auto border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => setAddOpen(true)}>
+          + Add custom question
+        </button>
+      </div>
+      {panel === "peers" && <p className="mt-2 text-xs text-muted">{"{RIVALS}"} · {pickedRivals.filter(Boolean).slice(0, 3).join(" · ") || "None yet"}</p>}
 
-        <Fold
-          title="Peers"
-          topic="rivals"
-          summary={pickedRivals.filter(Boolean).slice(0, 3).join(", ") || "None"}
-          open={openFold === "rivals"}
-          onToggle={() => setOpenFold((cur) => (cur === "rivals" ? null : "rivals"))}
-        >
-          <p className="text-sm text-muted">The first three names fill {"{RIVALS}"} in a question. Pick from this unit’s list, or type a name that is not on it.</p>
-          <ul className="mt-2 space-y-2">
+      {panel === "build" && (
+        <>
+          <div className="mt-3 space-y-2 border border-line bg-card p-3">
+            <input
+              value={filters.search ?? ""}
+              onChange={(e) => patchFilters({ search: e.target.value })}
+              placeholder="Search aircraft, engine, competitor, or wording"
+              className="w-full border border-line bg-paper px-3 py-2 text-sm"
+            />
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              <Mini label="Unit" value={bu === "all" ? filters.unitFilter : bu} disabled={bu !== "all"} onChange={(value) => patchFilters({ unitFilter: value as Bu | "all" })} options={[["all", "All units"], ...activeUnits.map((item) => [item.id, item.label] as [string, string])]} />
+              <Mini label="Intent" value={filters.intent} onChange={(value) => patchFilters({ intent: value as Intent | "all" })} options={[["all", "All intents"], ...intents.map((item) => [item, item] as [string, string])]} />
+              <Mini label="Persona" value={filters.persona ?? "all"} onChange={(value) => patchFilters({ persona: value as typeof filters.persona })} options={personas.map((item) => [item.id, item.label])} />
+              <Mini label="Wording" value={filters.voice} onChange={(value) => patchFilters({ voice: value as typeof filters.voice })} options={[["all", "All"], ["clean", "Clean"], ["asr", "ASR Spoken"]]} />
+              <Mini label="Weight" value={filters.weight} onChange={(value) => patchFilters({ weight: value })} options={[["any", "Any"], ["4", "4×"], ["3", "3×"], ["2", "2×"], ["1", "1×"]]} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {presets.map((preset) => (
+                <button key={preset.label} className="border border-line bg-paper px-2 py-1 text-xs font-semibold text-navy" onClick={() => applyPreset(preset.ids)}>
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            {filtersDirty && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(filters.search ?? "") && <Pill label={filters.search} onClear={() => patchFilters({ search: "" })} />}
+                {filters.intent !== "all" && <Pill label={filters.intent} onClear={() => patchFilters({ intent: "all" })} />}
+                {(filters.persona ?? "all") !== "all" && <Pill label={personas.find((item) => item.id === filters.persona)?.label ?? filters.persona} onClear={() => patchFilters({ persona: "all" })} />}
+                {filters.voice !== "all" && <Pill label={filters.voice === "asr" ? "ASR Spoken" : "Clean"} onClear={() => patchFilters({ voice: "all" })} />}
+                {filters.weight !== "any" && <Pill label={`${filters.weight}×`} onClear={() => patchFilters({ weight: "any" })} />}
+                {filters.unitFilter !== "all" && <Pill label={filters.unitFilter.toUpperCase()} onClear={() => patchFilters({ unitFilter: "all" })} />}
+                <button className="text-xs font-semibold text-link" onClick={() => patchFilters({ ...emptyFilters })}>Clear filters</button>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 grid min-w-0 items-start gap-3 md:grid-cols-[minmax(0,1fr)_17.5rem]">
+            <section className="min-w-0 border border-line bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2 text-sm">
+                <span className="font-semibold text-navy">Showing {visible.length} of {library.length} · {picked.length} selected</span>
+                <span className="flex gap-3">
+                  <button className="font-semibold text-link" onClick={() => setPicked(Array.from(new Set([...picked, ...visible.map((row) => row.id)])))}>Select all filtered</button>
+                  <button className="font-semibold text-link" onClick={() => setPicked([])}>Clear selected</button>
+                </span>
+              </div>
+              <ul className="max-h-[28rem] overflow-auto">
+                {visible.map((row) => {
+                  const on = picked.includes(row.id);
+                  return (
+                    <li key={row.id} className="border-b border-line last:border-0">
+                      <label className="flex cursor-pointer gap-3 px-3 py-2 hover:bg-rail">
+                        <input type="checkbox" checked={on} onChange={() => toggle(row.id)} className="mt-1" />
+                        <span className="min-w-0">
+                          <span className="text-xs text-faint">
+                            {row.intent} · {row.bu.toUpperCase()} · {personaLabel(row.persona)} · {row.weight}×
+                            {row.asr && <span className="ml-2 bg-chip px-1.5 py-0.5 text-brass">ASR</span>}
+                            {row.text.includes("{RIVALS}") && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-navy">{"{RIVALS}"}</span>}
+                          </span>
+                          <span className="mt-0.5 block text-sm">{fill(row.text)}</span>
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+                {visible.length === 0 && <li className="px-4 py-6 text-sm text-muted">Nothing matches. Clear a filter or search a shorter word.</li>}
+              </ul>
+            </section>
+            <RunBuilder
+              selected={selected}
+              fill={fill}
+              secondOn={secondOn}
+              passes={passes}
+              followCount={followCount}
+              calls={calls}
+              cost={cost}
+              runName={runName}
+              modelA={modelA}
+              modelB={modelB}
+              composer={composer}
+              patchComposer={patchComposer}
+              keys={keys}
+              error={error}
+              savedNote={savedNote}
+              busy={busy}
+              glanceReady={glanceReady}
+              deskToken={deskToken}
+              deskEmail={deskEmail}
+              plan={plan}
+              onSave={saveCurrent}
+              onRun={() => void execute(runName, selected, pickedRivals, plan)}
+              onInspect={setInspect}
+              onRemove={toggle}
+            />
+          </div>
+        </>
+      )}
+
+      {panel === "peers" && (
+        <section className="mt-3 border border-line bg-card p-4">
+          <h2 className="font-serif text-2xl">Peers in {"{RIVALS}"}</h2>
+          <p className="mt-1 text-sm text-muted">The first three names fill {"{RIVALS}"} in a question. Pick from this unit, or type a name that is not on the list.</p>
+          <ul className="mt-3 space-y-2">
             {pickedRivals.map((name, i) => (
               <li key={`${name}-${i}`} className="flex gap-2">
-                <input
-                  value={name}
-                  onChange={(e) => patchComposer({ rivals: pickedRivals.map((item, idx) => (idx === i ? e.target.value : item)), scope: scopeKey })}
-                  className="flex-1 border border-line bg-paper px-3 py-2 text-sm"
-                />
-                <button className="border border-line px-3 text-sm" onClick={() => patchComposer({ rivals: pickedRivals.filter((_, idx) => idx !== i), scope: scopeKey })}>
-                  Remove
-                </button>
+                <input value={name} onChange={(e) => patchComposer({ rivals: pickedRivals.map((item, idx) => (idx === i ? e.target.value : item)), scope: scopeKey })} className="flex-1 border border-line bg-paper px-3 py-2 text-sm" />
+                <button className="border border-line px-3 text-sm" onClick={() => patchComposer({ rivals: pickedRivals.filter((_, idx) => idx !== i), scope: scopeKey })}>Remove</button>
               </li>
             ))}
           </ul>
-          <form
-            className="mt-2 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = draftRival.trim();
-              if (!name || pickedRivals.includes(name)) return;
-              patchComposer({ rivals: [...pickedRivals, name], scope: scopeKey });
-              setDraftRival("");
-            }}
-          >
+          <div className="mt-3 flex flex-wrap gap-2">
             <select value={peerChoices.some((peer) => peer.name === draftRival) ? draftRival : ""} onChange={(e) => setDraftRival(e.target.value)} className="min-w-0 flex-1 border border-line bg-paper px-3 py-2 text-sm">
               <option value="">Choose a peer</option>
-              {peerChoices
-                .filter((peer) => !pickedRivals.includes(peer.name))
-                .map((peer) => (
-                  <option key={peer.id} value={peer.name}>
-                    {peer.name}
-                  </option>
-                ))}
+              {peerChoices.filter((peer) => !pickedRivals.includes(peer.name)).map((peer) => (
+                <option key={peer.id} value={peer.name}>{peer.name}</option>
+              ))}
             </select>
-            <button className="bg-cta px-3 py-2 text-sm font-semibold text-navy">Add</button>
-          </form>
+            <button
+              className="bg-cta px-3 py-2 text-sm font-semibold text-navy"
+              onClick={() => {
+                const name = draftRival.trim();
+                if (!name || pickedRivals.includes(name)) return;
+                patchComposer({ rivals: [...pickedRivals, name], scope: scopeKey });
+                setDraftRival("");
+              }}
+            >
+              Add
+            </button>
+          </div>
           <form
             className="mt-2 flex gap-2"
             onSubmit={(e) => {
@@ -460,44 +537,26 @@ function RunsPage() {
             }}
           >
             <input value={peerChoices.some((peer) => peer.name === draftRival) ? "" : draftRival} onChange={(e) => setDraftRival(e.target.value)} placeholder="Name not on the list" className="flex-1 border border-line bg-paper px-3 py-2 text-sm" />
-            <button className="border border-navy px-3 py-2 text-sm font-semibold text-navy">Add</button>
+            <button className="border border-navy px-3 py-2 text-sm font-semibold text-navy">Add typed name</button>
           </form>
-        </Fold>
+        </section>
+      )}
 
-        <Fold title="Add a question" topic="add-question" summary="Intent, weight, and spoken typo are required" open={openFold === "add"} onToggle={() => setOpenFold((cur) => (cur === "add" ? null : "add"))}>
-          <QuestionForm
-            bu={bu}
-            onAdded={(row) => {
-              setPicked([row.id, ...picked]);
-              patchFilters({ group: "custom" });
-            }}
-          />
-        </Fold>
-
-        <Fold
-          title="Saved runs"
-          topic="saved"
-          summary={setups.length ? `${setups.length} saved` : "None yet"}
-          open={openFold === "saved"}
-          onToggle={() => setOpenFold((cur) => (cur === "saved" ? null : "saved"))}
-        >
+      {panel === "saved" && (
+        <section className="mt-3 border border-line bg-card p-4">
+          <h2 className="font-serif text-2xl">Saved setups</h2>
           {setups.length === 0 ? (
-            <p className="text-sm text-muted">Save the current selection to open it later. Saving does not call a model.</p>
+            <p className="mt-2 text-sm text-muted">Save the current selection from Build Run. Saving does not call a model.</p>
           ) : (
-            <ul className="divide-y divide-line">
+            <ul className="mt-2 divide-y divide-line">
               {setups.map((setup) => (
                 <li key={setup.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <div>
                     <p className="font-semibold text-navy">{setup.name}</p>
-                    <p className="text-xs text-muted">
-                      {setup.promptIds.length} questions · {setup.bu === "all" ? "All" : setup.bu.toUpperCase()} ·{" "}
-                      {stamp(setup.createdAt)}
-                    </p>
+                    <p className="text-xs text-muted">{setup.promptIds.length} questions · {setup.bu === "all" ? "All" : setup.bu.toUpperCase()} · {stamp(setup.createdAt)}</p>
                   </div>
                   <div className="flex gap-2">
-                    <button className="border border-line px-3 py-1.5 text-sm font-semibold" onClick={() => openSetup(setup)}>
-                      Open
-                    </button>
+                    <button className="border border-line px-3 py-1.5 text-sm font-semibold" onClick={() => { openSetup(setup); setPanel("build"); }}>Open</button>
                     <button
                       className="bg-cta px-3 py-1.5 text-sm font-semibold text-navy disabled:opacity-50"
                       disabled={busy}
@@ -513,171 +572,45 @@ function RunsPage() {
                     </button>
                     {dropId === setup.id ? (
                       <>
-                        <button
-                          className="border border-danger px-3 py-1.5 text-sm font-semibold text-danger"
-                          onClick={() => {
-                            deleteSetup(setup.id);
-                            setDropId(null);
-                          }}
-                        >
-                          Confirm delete
-                        </button>
-                        <button className="border border-line px-3 py-1.5 text-sm" onClick={() => setDropId(null)}>
-                          Cancel
-                        </button>
+                        <button className="border border-danger px-3 py-1.5 text-sm font-semibold text-danger" onClick={() => { deleteSetup(setup.id); setDropId(null); }}>Confirm delete</button>
+                        <button className="border border-line px-3 py-1.5 text-sm" onClick={() => setDropId(null)}>Cancel</button>
                       </>
                     ) : (
-                      <button className="text-sm text-danger" onClick={() => setDropId(setup.id)}>
-                        Remove
-                      </button>
+                      <button className="text-sm text-danger" onClick={() => setDropId(setup.id)}>Delete</button>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-        </Fold>
-      </div>
-
-      <p className="mt-4 text-sm text-muted">
-        Showing {visible.length} of {library.length}. {picked.length} selected for this run.
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button className="border border-line bg-card px-3 py-2 text-sm font-semibold" onClick={() => setPicked(Array.from(new Set([...picked, ...visible.map((row) => row.id)])))}>
-          Select filtered · {visible.length}
-        </button>
-        <button className="border border-line bg-card px-3 py-2 text-sm font-semibold" onClick={() => setPicked([])}>
-          Select none
-        </button>
-      </div>
-
-      <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className="min-w-0 border border-line bg-card">
-          <div className="border-b border-line px-4 py-3 text-sm font-semibold text-navy">Library · {visible.length}</div>
-          <ul className="max-h-[34rem] overflow-auto">
-            {visible.map((row) => {
-              const on = picked.includes(row.id);
-              return (
-                <li key={row.id} className="border-b border-line last:border-0">
-                  <label className="flex cursor-pointer gap-3 px-4 py-3 hover:bg-rail">
-                    <input type="checkbox" checked={on} onChange={() => toggle(row.id)} className="mt-1" />
-                    <span className="min-w-0">
-                      <span className="text-xs text-faint">
-                        {row.intent} · {row.bu.toUpperCase()} · {row.weight}×
-                        {row.asr && <span className="ml-2 bg-chip px-1.5 py-0.5 text-brass">ASR</span>}
-                        {row.text.includes("{RIVALS}") && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-navy">Peers</span>}
-                      </span>
-                      <span className="mt-1 block text-sm">{fill(row.text)}</span>
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-            {visible.length === 0 && <li className="px-4 py-6 text-sm text-muted">Nothing in this filter. Open Groups or Filters and clear one.</li>}
-          </ul>
         </section>
+      )}
 
-        <aside className="min-w-0 border border-line bg-card p-4">
-          <h2 className="flex items-center gap-2 font-serif text-2xl">
-            In this run
-            <GuideButton topic="in-run" label="What this panel counts" />
-          </h2>
-          <p className="mt-2 inline-flex max-w-full flex-wrap border border-line bg-chip px-3 py-1.5 text-sm font-semibold text-navy">
-            {selected.length} questions × {secondOn ? 2 : 1} {secondOn ? "models" : "model"} × {passes} {passes === 1 ? "repeat" : "repeats"} = {selected.length * passes * (secondOn ? 2 : 1)} API calls
-            {followCount > 0 ? ` + ${followCount} follow-up${followCount === 1 ? "" : "s"}` : ""}
-          </p>
-          <p className="mt-1 text-sm text-muted">About {money(cost)}. List price plus one web search per call. {composer.repeat || composer.follow ? "Sent one question at a time." : `Sent ${GLANCE_BATCH} at a time.`} Not a bill.</p>
-          <ul className="mt-4 max-h-64 space-y-3 overflow-auto">
-            {selected.map((row) => (
-              <li key={row.id} className="border-b border-line pb-2">
-                <p className="truncate text-sm text-navy">{fill(row.text)}</p>
-                <div className="mt-1 flex items-center justify-between text-xs">
-                  <span className="text-muted">{row.intent}</span>
-                  <span className="flex gap-3">
-                    <button className="text-link" onClick={() => setInspect(row)}>
-                      view
-                    </button>
-                    <button className="text-link" onClick={() => toggle(row.id)}>
-                      remove
-                    </button>
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {selected.length > 0 && (
-            <button className="mt-3 text-sm font-semibold text-link" onClick={() => setInspect("run")}>
-              View full run
-            </button>
-          )}
-          <label className="mt-4 block text-sm font-semibold text-navy">
-            Run name
-            <input
-              value={runName}
-              onChange={(e) => patchComposer({ name: e.target.value })}
-              placeholder="Challenger 650 vs OnPoint"
-              className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
+      {addOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-navy/40 p-4" onClick={() => setAddOpen(false)}>
+          <div className="mt-8 max-h-[80vh] w-full max-w-xl overflow-auto border border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-serif text-2xl">Add a custom question</h2>
+              <button className="text-sm font-semibold text-link" onClick={() => setAddOpen(false)}>Close</button>
+            </div>
+            <QuestionForm
+              bu={bu}
+              onAdded={(row) => {
+                setPicked([row.id, ...picked]);
+                setAddOpen(false);
+                setPanel("build");
+              }}
             />
-          </label>
-          <label className="mt-4 block text-sm font-semibold text-navy">
-            Model 1
-            <select
-              value={modelA}
-              onChange={(e) => patchComposer({ modelA: e.target.value, modelB: e.target.value === modelB ? secondModel(e.target.value) : modelB })}
-              className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
-            >
-              {openaiModels.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={composer.second === true} onChange={(e) => patchComposer({ second: e.target.checked, modelB: modelB })} />
-            <span>Also ask a second ChatGPT model. That stays inside Glance.{keys && !keys.gemini ? " Pulse still needs a Gemini key." : ""}</span>
-          </label>
-          {composer.second && (
-            <select className="mt-2 w-full border border-line bg-card px-3 py-2 text-sm" value={modelB} onChange={(e) => patchComposer({ modelB: e.target.value })}>
-              {openaiModels.filter((item) => item.id !== modelA).map((item) => (
-                <option key={item.id} value={item.id}>{item.label}</option>
-              ))}
-            </select>
-          )}
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={composer.repeat === true} onChange={(e) => patchComposer({ repeat: e.target.checked })} />
-            <span>Stability check, 3× per question. Use it on Compare and Best of. The report shows how often the result repeats.</span>
-          </label>
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={composer.follow === true} onChange={(e) => patchComposer({ follow: e.target.checked })} />
-            <span>Ask a second turn on Compare, Transfer, and Trust: whether the money transfers, and whether the APU and airframe are covered.</span>
-          </label>
-          {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-          {savedNote && <p className="mt-3 text-sm text-navy">{savedNote}</p>}
-          <button onClick={saveCurrent} className="mt-3 w-full border border-navy px-4 py-3 text-sm font-semibold text-navy">
-            Save run
-          </button>
-          {deskToken ? (
-            <button onClick={() => void execute(runName, selected, pickedRivals, plan)} disabled={busy || !glanceReady || plan !== "glance"} className="mt-2 w-full bg-cta px-4 py-3 text-sm font-semibold text-navy disabled:opacity-50">
-              {busy ? "Running Glance…" : `Run now · ${money(cost)}`}
-            </button>
-          ) : (
-            <Link to="/settings" className="mt-2 block bg-cta px-4 py-3 text-center text-sm font-semibold text-navy">
-              Unlock to run
-            </Link>
-          )}
-          <p className="mt-2 text-xs text-muted">{deskEmail ? `Desk open for ${deskEmail}` : "You can save without unlocking. A live run needs the desk."}</p>
-        </aside>
-      </div>
+          </div>
+        </div>
+      )}
 
       {inspect && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-navy/40 p-4" onClick={() => setInspect(null)}>
           <div className="mt-10 max-h-[80vh] w-full max-w-2xl overflow-auto border border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-serif text-2xl">{inspect === "run" ? runName || "This run" : inspect.intent}</h2>
-              <button className="text-sm font-semibold text-link" onClick={() => setInspect(null)}>
-                Close
-              </button>
+              <button className="text-sm font-semibold text-link" onClick={() => setInspect(null)}>Close</button>
             </div>
             {inspect === "run" ? (
               <ul className="mt-4 space-y-4">
@@ -699,6 +632,7 @@ function RunsPage() {
   );
 }
 
+
 function QuestionFacts({ row, filled }: { row: PromptRow; filled: string }) {
   return (
     <div className="text-sm">
@@ -711,33 +645,140 @@ function QuestionFacts({ row, filled }: { row: PromptRow; filled: string }) {
   );
 }
 
-function Fold({ title, summary, open, onToggle, children, topic }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode; topic?: GuideTopic }) {
+function RunBuilder({
+  selected,
+  fill,
+  secondOn,
+  passes,
+  followCount,
+  calls,
+  cost,
+  runName,
+  modelA,
+  modelB,
+  composer,
+  patchComposer,
+  keys,
+  error,
+  savedNote,
+  busy,
+  glanceReady,
+  deskToken,
+  deskEmail,
+  plan,
+  onSave,
+  onRun,
+  onInspect,
+  onRemove,
+}: {
+  selected: PromptRow[];
+  fill: (text: string) => string;
+  secondOn: boolean;
+  passes: number;
+  followCount: number;
+  calls: number;
+  cost: number;
+  runName: string;
+  modelA: string;
+  modelB: string;
+  composer: { second?: boolean; repeat?: boolean; follow?: boolean; name: string };
+  patchComposer: (partial: { name?: string; modelA?: string; modelB?: string; second?: boolean; repeat?: boolean; follow?: boolean }) => void;
+  keys: EngineStatus | null;
+  error: string;
+  savedNote: string;
+  busy: boolean;
+  glanceReady: boolean;
+  deskToken: string | null;
+  deskEmail: string | null;
+  plan: PlanId;
+  onSave: () => void;
+  onRun: () => void;
+  onInspect: (row: PromptRow | "run") => void;
+  onRemove: (id: string) => void;
+}) {
+  const models = secondOn ? 2 : 1;
   return (
-    <div className="min-w-0 border border-line bg-card">
-      <div className="flex items-center gap-2 pr-3">
-        <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left">
-          <span className="font-semibold text-navy">{title}</span>
-          <span className="truncate text-sm text-muted">{open ? "Hide" : summary}</span>
+    <aside className="min-w-0 border border-line bg-card p-3 md:sticky md:top-3 md:max-h-[calc(100vh-1.5rem)] md:overflow-auto">
+      <h2 className="flex items-center gap-2 font-serif text-xl">
+        In this run
+        <GuideButton topic="in-run" label="What this panel counts" />
+      </h2>
+      <p className="mt-2 border border-line bg-chip px-2 py-1.5 text-xs font-semibold leading-relaxed text-navy">
+        {selected.length} questions × {models} model{models === 1 ? "" : "s"} × {passes} pass{passes === 1 ? "" : "es"} (+ {followCount} follow-ups) = {calls} API calls (~{money(cost)})
+      </p>
+      <ul className="mt-3 max-h-36 space-y-2 overflow-auto">
+        {selected.map((row) => (
+          <li key={row.id} className="border-b border-line pb-2">
+            <p className="truncate text-sm text-navy">{fill(row.text)}</p>
+            <div className="mt-1 flex items-center justify-between text-xs">
+              <span className="text-muted">{row.intent}</span>
+              <span className="flex gap-3">
+                <button className="text-link" onClick={() => onInspect(row)}>view</button>
+                <button className="text-link" onClick={() => onRemove(row.id)}>remove</button>
+              </span>
+            </div>
+          </li>
+        ))}
+        {selected.length === 0 && <li className="text-sm text-muted">Nothing selected yet.</li>}
+      </ul>
+      {selected.length > 0 && (
+        <button className="mt-2 text-sm font-semibold text-link" onClick={() => onInspect("run")}>View full run</button>
+      )}
+      <label className="mt-3 block text-sm font-semibold text-navy">
+        Run name
+        <input value={runName} onChange={(e) => patchComposer({ name: e.target.value })} placeholder="Challenger 650 vs OnPoint" className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal" />
+      </label>
+      <label className="mt-3 block text-sm font-semibold text-navy">
+        Model 1
+        <select value={modelA} onChange={(e) => patchComposer({ modelA: e.target.value, modelB: e.target.value === modelB ? secondModel(e.target.value) : modelB })} className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal">
+          {openaiModels.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="mt-3 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={composer.second === true} onChange={(e) => patchComposer({ second: e.target.checked, modelB })} />
+        <span>Model 2 <span className="bg-chip px-1.5 py-0.5 text-xs font-semibold">×2 calls</span>{keys && !keys.gemini ? " Pulse still needs a Gemini key." : ""}</span>
+      </label>
+      {composer.second && (
+        <select className="mt-2 w-full border border-line bg-card px-3 py-2 text-sm" value={modelB} onChange={(e) => patchComposer({ modelB: e.target.value })}>
+          {openaiModels.filter((item) => item.id !== modelA).map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+      )}
+      <label className="mt-3 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={composer.repeat === true} onChange={(e) => patchComposer({ repeat: e.target.checked })} />
+        <span>Stability check, 3× <span className="bg-chip px-1.5 py-0.5 text-xs font-semibold">×3 calls</span></span>
+      </label>
+      <label className="mt-3 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={composer.follow === true} onChange={(e) => patchComposer({ follow: e.target.checked })} />
+        <span>Follow-up turn <span className="bg-chip px-1.5 py-0.5 text-xs font-semibold">+1 per Compare/Transfer/Trust</span></span>
+      </label>
+      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      {savedNote && <p className="mt-3 text-sm text-navy">{savedNote}</p>}
+      <button onClick={onSave} className="mt-3 w-full border border-navy px-4 py-2.5 text-sm font-semibold text-navy">Save run</button>
+      {deskToken ? (
+        <button onClick={onRun} disabled={busy || !glanceReady || plan !== "glance"} className="mt-2 w-full bg-cta px-4 py-2.5 text-sm font-semibold text-navy disabled:opacity-50">
+          {busy ? "Running Glance…" : `Run now · ${money(cost)}`}
         </button>
-        {topic && <GuideButton topic={topic} label={`About ${title}`} />}
-      </div>
-      {open && <div className="min-w-0 overflow-x-auto border-t border-line px-4 py-3">{children}</div>}
-    </div>
+      ) : (
+        <Link to="/settings" className="mt-2 block bg-cta px-4 py-2.5 text-center text-sm font-semibold text-navy">Unlock to run</Link>
+      )}
+      <p className="mt-2 text-xs text-muted">{deskEmail ? `Desk open for ${deskEmail}` : "You can save without unlocking. A live run needs the desk."}</p>
+    </aside>
   );
 }
 
-function filterSummary(filters: typeof emptyFilters) {
-  const parts: string[] = [];
-  if (filters.source !== "all") parts.push(filters.source);
-  if (filters.intent !== "all") parts.push(filters.intent);
-  if (filters.voice !== "all") parts.push(filters.voice);
-  if (filters.rivalFilter !== "any") parts.push("peers");
-  if (filters.unitFilter !== "all") parts.push(filters.unitFilter.toUpperCase());
-  if (filters.weight !== "any") parts.push(`${filters.weight}×`);
-  return parts.length ? parts.join(" · ") : "No extra filters";
+function Pill({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <button className="border border-line bg-chip px-2 py-1 text-xs font-semibold text-navy" onClick={onClear}>
+      {label} ×
+    </button>
+  );
 }
 
-function Select({
+function Mini({
   label,
   value,
   options,
@@ -751,13 +792,11 @@ function Select({
   disabled?: boolean;
 }) {
   return (
-    <label className="block text-sm">
+    <label className="block text-xs font-semibold text-faint">
       {label}
-      <select disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1 w-full border border-line bg-paper px-3 py-2 disabled:text-muted">
+      <select disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1 w-full border border-line bg-paper px-2 py-1.5 text-sm font-normal text-navy disabled:text-muted">
         {options.map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
+          <option key={id} value={id}>{name}</option>
         ))}
       </select>
     </label>

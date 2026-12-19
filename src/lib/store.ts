@@ -96,6 +96,8 @@ export type RunFilters = {
   rivalFilter: "any" | "yes" | "no";
   unitFilter: "all" | Bu;
   weight: string;
+  search: string;
+  persona: "all" | "dom" | "owner" | "broker" | "technician" | "pilot";
 };
 
 export type Composer = {
@@ -134,6 +136,8 @@ export const emptyFilters: RunFilters = {
   rivalFilter: "any",
   unitFilter: "all",
   weight: "any",
+  search: "",
+  persona: "all",
 };
 
 const emptyComposer: Composer = {

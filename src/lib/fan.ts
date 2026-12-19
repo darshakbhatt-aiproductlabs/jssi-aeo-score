@@ -96,10 +96,10 @@ function outreachKind(kind: string) {
 
 function archetype(host: string) {
   if (/ainonline|aviationweek|flyingmag|bjtonline|businessjet/.test(host)) return "Trade";
-  if (/reddit|quora|youtube|stack|jetnet|vref|controller\.com/.test(host)) return "Community";
+  if (/reddit|quora|youtube|stack|jetnet|vref|controller\.com|avbuyer|what2fly|guardianjet/.test(host)) return "Community";
   if (/faa\.gov|ecfr\.gov|govinfo\.gov|law\.cornell\.edu|wikipedia|skybrary/.test(host)) return "Reference";
   if (/geaerospace|rolls-royce|honeywell|rtx\.|txtav|bombardier|gulfstream|embraer|dassault/.test(host)) return "Manufacturer";
-  if (/campsystems|veryon|eap\.aero|standardaero/.test(host)) return "Peer";
+  if (/campsystems|veryon|eap\.aero|standardaero|partsbase|ilsmart|willislease|wlfc\.global|bluetail|betterplane|aircraftcostcalculator/.test(host)) return "Peer";
   return "Other";
 }
 

@@ -29,9 +29,7 @@ export const reading = {
     "This is how mention-share and volume behave. It is not a figure copied from a Profound account. That account has not been opened here.",
 };
 
-const exceptions: Record<string, { moment: Moment; persona: Persona }> = {
-  m06: { moment: "track", persona: "pilot" },
-};
+const exceptions: Record<string, { moment: Moment; persona: Persona }> = {};
 
 export function seatFor(id: string, bu: Bu | Scope, intent: Intent, product?: string): { moment: Moment; persona: Persona } {
   const known = exceptions[id];

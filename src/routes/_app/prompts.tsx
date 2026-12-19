@@ -122,7 +122,8 @@ function PromptsPage() {
       </div>
 
       <p className="mt-4 text-sm text-muted">
-        {pack.filter((row) => row.bu !== "advisory").length} active questions ({pack.filter((row) => row.bu === "advisory").length} retired Advisory excluded). Showing {rows.length}.
+        {pack.filter((row) => row.bu !== "advisory").length} active questions ({pack.filter((row) => row.bu === "advisory").length} retired Advisory excluded).{" "}
+        {(["hcm", "parts", "mts", "capital", "conklin"] as const).map((id) => `${id === "hcm" ? "HCM" : id === "mts" ? "MTS" : id[0].toUpperCase() + id.slice(1)} ${pack.filter((row) => row.bu === id).length}`).join(" · ")}. Showing {rows.length}.
       </p>
       <div className="mt-2 max-w-full overflow-x-auto rounded-2xl border border-line bg-card">
         <table className="w-full table-fixed text-left text-sm lg:table-auto">

@@ -109,7 +109,10 @@ const ROLES: { re: RegExp; role: string; matters: string }[] = [
   { re: /jetnet|amstat|conklindd|vref|aircraftbluebook/, role: "Aircraft data", matters: "Cost and value data. Conklin's contest is the aircraft comparison, not the program." },
   { re: /globaljetcapital|1stsource/, role: "Lender", matters: "A lender. Aviation Capital's contest is the aircraft the bank will not take, not the rate." },
   { re: /ainonline|aviationweek|flyingmag|bjtonline|businessjet/, role: "Trade press", matters: "A magazine. Useful next to a program page. Not a substitute for one." },
-  { re: /controller\.com|aircraftforsale|trade-a-plane|avbuyer/, role: "Marketplace", matters: "A listing. The program decision happens around the sale. The listing does not make it." },
+  { re: /controller\.com|aircraftforsale|trade-a-plane/, role: "Marketplace", matters: "A listing. The program decision happens around the sale. The listing does not make it." },
+  { re: /partsbase|ilsmart|willislease|wlfc\.global/, role: "Parts and leasing", matters: "A parts marketplace or an engine lessor. That contest is PartsHub, not the hourly program." },
+  { re: /bluetail|betterplane|cirrius|cirrus/, role: "Tracking", matters: "Another tracker. This is Traxxall or AviatorMX's contest, not the hourly program." },
+  { re: /aircraftcostcalculator|what2fly|guardianjet|avbuyer/, role: "Aircraft data", matters: "A cost, listing, or broker site. Conklin's contest is the aircraft comparison, not the program." },
   { re: /faa\.gov|ecfr\.gov|govinfo\.gov|law\.cornell\.edu/, role: "FAA / Regulatory", matters: "A regulator or a statute. Not a competitor, and not a page to outrank." },
   { re: /manuals\.plus|scribd|yumpu/, role: "Manual dump", matters: "A copied document. Do not chase it." },
 ];

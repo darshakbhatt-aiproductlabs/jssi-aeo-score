@@ -38,7 +38,7 @@ export function sourceLabel(url: string): "Owned" | "Competitor" | "Trade Press"
   if (isOwned(url)) return "Owned";
   if (isRegulatoryUrl(url)) return "FAA / Regulatory";
   if (/ainonline|businessjet|aviationweek|flyingmag|bjtonline/i.test(url)) return "Trade Press";
-  if (/geaerospace|rolls-royce|honeywell|rtx\.com|txtav|bombardier|dassault|gulfstream|embraer|campsystems|veryon|jetnet|standardaero|eap\.aero/i.test(url)) return "Competitor";
+  if (/geaerospace|rolls-royce|honeywell|rtx\.com|txtav|bombardier|dassault|gulfstream|embraer|campsystems|veryon|jetnet|standardaero|eap\.aero|avbuyer|what2fly|guardianjet|aircraftcostcalculator|partsbase|ilsmart|willislease|wlfc\.global|bluetail|betterplane/i.test(url)) return "Competitor";
   return "Other";
 }
 export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Other" {
