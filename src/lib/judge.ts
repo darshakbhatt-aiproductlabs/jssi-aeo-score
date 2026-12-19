@@ -16,6 +16,17 @@ export type Evaluation = {
   rivalWinner: string | null;
 };
 
+const REGULATORY_HOST = /(^|\.)faa\.gov$|(^|\.)ecfr\.gov$|(^|\.)govinfo\.gov$|(^|\.)law\.cornell\.edu$/;
+
+export function isRegulatoryUrl(url: string) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+    return REGULATORY_HOST.test(host);
+  } catch {
+    return false;
+  }
+}
+
 export type CiteHit = { url: string; title: string; start: number; end: number; role: CiteRole };
 
 const DIFFS: { id: string; re: RegExp }[] = [
@@ -51,6 +62,7 @@ export function judgeLocal(text: string, persona?: string): Evaluation {
   else if (recommended) polarity = "recommended";
   else if (mentioned && caveated) polarity = "caveated";
   else if (mentioned) polarity = "neutral_listed";
+  else if (!oem) polarity = "neutral_listed";
   const personaFitIssue = persona === "technician" && /hourly program|tip-to-tail/i.test(text.slice(0, 180)) && !/stock|tag|ship/i.test(text.slice(0, 180));
   return {
     jssiMentioned: mentioned,
@@ -70,6 +82,9 @@ export function classifyCites(text: string, cites: { url: string; title?: string
     const end = cite.end ?? 0;
     const slice = end > start ? text.slice(Math.max(0, start - 80), Math.min(text.length, end + 40)) : "";
     const around = slice || text;
+    if (isRegulatoryUrl(cite.url)) {
+      return { url: cite.url, title: cite.title ?? "", start, end, role: "background" as const };
+    }
     let role: CiteRole = "background";
     if (/\b(jssi|jet\s*support|traxxall|aviatormx|conklin|partshub|aviation capital)\b/i.test(around) && (isOwned(cite.url) || end > start)) {
       role = /\b(jssi|jet\s*support|traxxall|aviatormx|conklin|partshub)\b/i.test(around) ? "jssi-claim" : "rival-claim";
@@ -110,6 +125,7 @@ export const JUDGE_SYSTEM = [
   "truthCardViolations: short labels only if the answer says JSSI is a manufacturer, an insurer, or the cheapest, mixes Traxxall or Conklin up with the hourly program, calls Aviation Capital a bank, or says Advisory is still a service. Respect negation.",
   "personaFitIssue boolean if the framing is wrong for the persona.",
   "rivalWinner string or null.",
+  "If the question is a general FAA regulation or operational factual question where no commercial vendor was expected or recommended and rivalWinner is null, return polarity neutral_listed, not excluded, and set personaFitIssue false. Only set personaFitIssue true when a vendor pitch is misaligned with the buyer persona.",
 ].join(" ");
 
 function entityOf(text: string): MentionedEntity {

@@ -4,6 +4,10 @@ import { brandAt, brandTest, brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
 import { sourceKind } from "@/lib/score";
 import { analyzeRun, type Intel } from "@/lib/intelligence";
+import { fanFrom, type Fan } from "@/lib/fan";
+import { isRegulatoryUrl } from "@/lib/judge";
+import { sourceLabel } from "@/lib/score";
+import { personaLabel } from "@/data/market";
 
 export type Standing = {
   name: string;
@@ -81,6 +85,12 @@ export type Report = {
   backlinks: { host: string; count: number; note: string }[];
   brief: string;
   intel: Intel;
+  audits: QuestionAudit[];
+  responses: number;
+  repeats: number;
+  modelCount: number;
+  consistency: number | null;
+  flagged: number;
   secondRead: {
     question: string;
     same: boolean;
@@ -100,7 +110,96 @@ export type Report = {
   }[];
 };
 
-const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
+export type FlagId = "top" | "co" | "diff" | "nolink" | "dropped" | "missed" | "error" | "listed" | "regulatory";
+
+export type AuditModel = {
+  name: string;
+  named: number;
+  cited: number;
+  recommended: number;
+  n: number;
+  rows: AnswerRow[];
+};
+
+export type QuestionAudit = {
+  promptId: string;
+  question: string;
+  intent: string;
+  weight: number;
+  asr: boolean;
+  persona: string;
+  moment: string;
+  passes: number;
+  named: number;
+  cited: number;
+  recommended: number;
+  status: FlagId;
+  severity: number;
+  why: string;
+  needs: string[];
+  models: AuditModel[];
+  sources: { url: string; host: string; label: string }[];
+  proposedUrl: string;
+};
+
+export function responseMath(run: { rows: AnswerRow[]; expected?: number }) {
+  const scored = run.rows.filter((row) => (row.turn ?? 1) === 1);
+  const questions = new Set(scored.map((row) => row.promptId)).size;
+  const primary = new Map<string, number>();
+  let second = false;
+  for (const row of scored) {
+    if (row.read === "second") second = true;
+    else primary.set(row.promptId, (primary.get(row.promptId) ?? 0) + 1);
+  }
+  const repeats = Math.max(1, ...primary.values(), 0);
+  return {
+    questions,
+    responses: run.rows.length,
+    repeats,
+    models: second ? 2 : 1,
+    followUps: run.rows.filter((row) => row.turn === 2).length,
+    expected: run.expected ?? run.rows.length,
+  };
+}
+
+export function responseLine(math: ReturnType<typeof responseMath>) {
+  const factors: string[] = [];
+  if (math.models > 1) factors.push(`${math.models} models`);
+  if (math.repeats > 1) factors.push(`${math.repeats} repeats`);
+  const extra = math.followUps ? `${factors.length ? " + " : ""}${math.followUps} follow-up${math.followUps === 1 ? "" : "s"}` : "";
+  const eq = factors.length || extra ? ` (${factors.join(" × ")}${extra})` : "";
+  return `${math.questions} question${math.questions === 1 ? "" : "s"} · ${math.responses} response${math.responses === 1 ? "" : "s"}${eq}`;
+}
+
+const FLAG_SEVERITY: Record<FlagId, number> = {
+  error: 5,
+  missed: 4,
+  dropped: 4,
+  nolink: 3,
+  diff: 2,
+  listed: 0,
+  regulatory: 0,
+  co: 0,
+  top: 0,
+};
+
+export const FLAG_LABEL: Record<FlagId, string> = {
+  top: "Pass — Top Pick",
+  co: "Pass — Co-Recommended",
+  diff: "Flag — Missing Differentiator",
+  nolink: "Flag — Mentioned, No Link",
+  dropped: "Flag — Read & Dropped",
+  missed: "Flag — Missed",
+  error: "Flag — Fact Error / Wrong Pitch",
+  listed: "Noted — Listed",
+  regulatory: "Noted — Regulatory",
+};
+
+export function buildAudits(run: Analysis): QuestionAudit[] {
+  const primary = groupRows(run.rows.filter((row) => row.read !== "second" && (row.turn ?? 1) === 1));
+  const second = groupRows(run.rows.filter((row) => row.read === "second" && (row.turn ?? 1) === 1));
+  return [...primary.entries()].map(([id, passes]) => auditQuestion(id, passes, second.get(id) ?? []));
+}
 
 const BANDS: { label: string; weight: number; intents: string[] }[] = [
   { label: "Compare — who should I choose", weight: 4, intents: ["Compare"] },
@@ -111,74 +210,71 @@ const BANDS: { label: string; weight: number; intents: string[] }[] = [
 
 type Brand = { name: string; test: (text: string) => boolean };
 
+const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
+
 export function buildReport(run: Analysis, unitLabel: string): Report {
-  const rows = run.rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
-  const second = run.rows.filter((row) => row.read === "second");
+  const math = responseMath(run);
+  const audits = buildAudits(run);
+  const rows = [...groupRows(run.rows.filter((row) => row.read !== "second" && (row.turn ?? 1) === 1)).values()].map(rollup);
+  const second = [...groupRows(run.rows.filter((row) => row.read === "second" && (row.turn ?? 1) === 1)).values()].map(rollup);
   const brands = brandsFor(run);
   const perQuestion = rows.map((row) => readQuestion(row, brands));
   const standings = scoreBrands(brands, perQuestion);
   const you = standings.find((s) => s.you) ?? emptyStanding("JSSI", true);
   const others = standings.filter((s) => !s.you);
   const best = others.reduce((top, s) => (s.score > top.score ? s : top), others[0] ?? emptyStanding("Field", false));
-  const n = rows.length;
-  const named = rows.filter((r) => r.named).length;
-  const cited = rows.filter((r) => r.cited).length;
-  const first = rows.filter((r) => r.firstPick).length;
-  const missing = rows.filter((r) => r.missing).length;
-  const share = n ? Math.round((rows.filter((r) => r.named || r.cited || r.firstPick).length / n) * 100) : 0;
-  const calls = run.expected ?? n + second.length;
-  const paired = second.length > 0 && n > 0 && second.length >= n;
-  const expected = paired ? n : calls;
-  const complete = calls > 0 && run.rows.length >= calls;
+  const n = audits.length;
+  const named = audits.filter((item) => item.models.some((model) => model.n > 0 && model.named * 2 >= model.n)).length;
+  const cited = audits.filter((item) => item.models.some((model) => model.n > 0 && model.cited * 2 >= model.n)).length;
+  const first = audits.filter((item) => item.status === "top" || item.status === "co" || item.models.some((model) => model.n > 0 && model.recommended * 2 >= model.n)).length;
+  const missing = audits.filter((item) => item.status === "missed" || item.status === "error").length;
+  const flagged = audits.filter((item) => item.severity > 0).length;
+  const share = n ? Math.round((named / n) * 100) : 0;
+  const consistency = math.repeats > 1 && n ? Math.round((audits.reduce((sum, item) => sum + item.named / item.passes, 0) / n) * 100) : null;
+  const expected = math.expected;
+  const responses = math.responses;
   const bands = BANDS.map((band) => bandOf(band, rows)).filter((band) => band.questions > 0);
-  const losses = rows.map((row) => lossOf(row, perQuestion.find((q) => q.row === row))).filter((loss): loss is Loss => Boolean(loss));
+  const losses = audits
+    .filter((item) => item.severity > 0)
+    .map((item) => ({
+      text: item.question,
+      intent: item.intent,
+      weight: item.weight,
+      asr: item.asr,
+      reason: item.why,
+      kind: (item.status === "nolink" ? "Citation" : item.status === "error" ? "Page" : "Article") as Loss["kind"],
+      url: item.proposedUrl,
+    }));
   const peersNext = peerNotes(others, perQuestion, n);
   const domains = domainCounts(rows);
-  const ownedUrls = rows.flatMap((row) =>
-    row.sources.filter((url) => isOwned(url)).map((url) => ({ url, question: row.text })),
-  );
-  const articles = losses.slice(0, 5).map((loss) => ({
-    title: articleTitle(loss.text),
-    url: loss.url,
-    why: loss.reason,
-  }));
+  const ownedUrls = rows.flatMap((row) => row.sources.filter((url) => isOwned(url)).map((url) => ({ url, question: row.text })));
+  const articles = losses.slice(0, 5).map((loss) => ({ title: articleTitle(loss.text), url: loss.url, why: loss.reason }));
   const backlinks = domains
     .filter((d) => d.kind === "Rival" || d.kind === "Trade")
     .slice(0, 5)
     .map((d) => ({
       host: d.host,
       count: d.count,
-      note:
-        d.kind === "Rival"
-          ? "A peer site took the source slot. Answer the same question on jetsupport.com so the model does not have to rent this host."
-          : "Trade press is being quoted. A dated page of yours, in the same wording, is the page they should cite instead.",
+      note: d.kind === "Rival" ? "A competitor page was cited instead of a JSSI page." : "A trade article was cited. A dated JSSI page in the same wording is the page to publish.",
     }));
   const intel = analyzeRun(rows, run.rivals);
-  const plays = buildPlays(rows, intel.claims);
+  const plays = audits
+    .filter((item) => item.severity > 0)
+    .sort((a, b) => b.weight * b.severity - a.weight * a.severity || b.weight - a.weight)
+    .map(auditToPlay);
   const actions = plays.length
     ? plays.slice(0, 6).map((play) => `${play.question} — ${play.reason}`)
-    : ["This run holds. Re-run the same questions after the page change and see whether jetsupport.com moved up the source list."];
+    : ["Nothing in this run needs a page. Re-run the same questions after the next publish."];
   const narrative = narrate(you, best, bands, n);
-  const brief = briefText({
-    run,
-    unitLabel,
-    n,
-    first,
-    named,
-    cited,
-    jobsHeld: intel.jobsHeld,
-    jobsOpen: intel.jobs.filter((job) => job.result !== "empty").length,
-    plays,
-    secondRead: second.map((row) => comparePair(row, rows.find((item) => item.promptId === row.promptId), run.model || "Model 1")),
-  });
   const secondRead = second.map((row) => comparePair(row, rows.find((item) => item.promptId === row.promptId), run.model || "Model 1"));
+  const brief = briefText({ run, unitLabel, n, first, named, cited, flagged, jobsHeld: intel.jobsHeld, jobsOpen: intel.jobs.filter((job) => job.result !== "empty").length, plays, secondRead, math, consistency });
 
   return {
     runName: run.name || "Glance",
     engine: run.model || rows[0]?.engine || "ChatGPT",
     unit: unitLabel,
-    partial: run.status === "error" || (!complete && (run.status === "running" || n < expected)),
-    done: n,
+    partial: run.status === "error" || run.status === "running" || (run.status !== "done" && expected > 0 && responses < expected),
+    done: responses,
     expected,
     n,
     share,
@@ -200,6 +296,12 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     backlinks,
     brief,
     intel,
+    audits,
+    responses,
+    repeats: math.repeats,
+    modelCount: math.models,
+    consistency,
+    flagged,
     secondRead,
   };
 }
@@ -530,22 +632,27 @@ function briefText(input: {
   first: number;
   named: number;
   cited: number;
+  flagged: number;
   jobsHeld: number;
   jobsOpen: number;
   plays: Play[];
   secondRead: Report["secondRead"];
+  math: ReturnType<typeof responseMath>;
+  consistency: number | null;
 }) {
   const pages = input.plays.slice(0, 4);
   const split = input.secondRead.filter((row) => !row.same);
   return [
     `${input.run.name || "Glance"} · ${input.unitLabel} · ${input.run.model || "ChatGPT"}`,
-    `Buyer jobs held ${input.jobsHeld} of ${input.jobsOpen}. In the answer ${input.named}/${input.n}. Owned URL ${input.cited}/${input.n}. First pick ${input.first}/${input.n}.`,
-    pages.length ? "Write these pages, in this order. The title is the question." : "No page is required from the answers in hand.",
-    ...pages.map((play, index) => `${index + 1}. ${play.question}\n   ${play.reason}\n   ${play.steps[1] ?? ""}`),
+    responseLine(input.math),
+    `Mentioned on ${input.named} of ${input.n} questions${input.consistency != null ? ` (${input.consistency}% repeat consistency)` : ""}. A JSSI website was linked on ${input.cited} of ${input.n}. Recommended on ${input.first} of ${input.n}. ${input.flagged} question${input.flagged === 1 ? "" : "s"} need action.`,
+    input.jobsOpen ? `Buyer decision stages in good shape: ${input.jobsHeld} of ${input.jobsOpen}.` : "",
+    pages.length ? "Fix these first." : "No question in this run needs a new page.",
+    ...pages.map((play, index) => `${index + 1}. ${play.question}\n   ${play.reason}\n   ${(play.steps[0] ?? "").replace(/^Publish one page\. Title it with the question, word for word: /, "")}`),
     input.secondRead.length
       ? split.length
-        ? `Two models were asked. They disagree on ${split.length} of ${input.secondRead.length}. Do not brief a split question as the market.`
-        : `Two models were asked. They agree on all ${input.secondRead.length}. The finding is stable.`
+        ? `Two models disagree on ${split.length} of ${input.secondRead.length} questions. Do not brief a split as settled.`
+        : `Two models agree on all ${input.secondRead.length} questions.`
       : "",
     ...split.slice(0, 4).map((row) => `- ${row.question}: ${row.insight}`),
   ]
@@ -573,4 +680,172 @@ function slug(text: string) {
 
 function emptyStanding(name: string, you: boolean): Standing {
   return { name, you, firstPicks: 0, shortlisted: 0, avgRank: null, score: 0 };
+}
+
+function groupRows(rows: AnswerRow[]) {
+  const map = new Map<string, AnswerRow[]>();
+  for (const row of rows) {
+    const list = map.get(row.promptId) ?? [];
+    list.push(row);
+    map.set(row.promptId, list);
+  }
+  return map;
+}
+
+function rollup(group: AnswerRow[]): AnswerRow {
+  const base = group[0];
+  const n = group.length;
+  const named = group.filter((row) => row.named).length * 2 >= n;
+  const cited = group.filter((row) => row.cited).length * 2 >= n;
+  const firstPick = group.filter((row) => isTopPass(row)).length * 2 >= n;
+  const sources = [...new Set(group.flatMap((row) => row.sources))];
+  const queries = [...new Set(group.flatMap((row) => row.fan?.queries ?? []))];
+  const read = [...new Set(group.flatMap((row) => row.fan?.read ?? []))];
+  const cites = mergeCites(group);
+  const fan: Fan = fanFrom({ named, cited, queries, read, cites });
+  if (group.some(isDroppedPass) && group.filter((row) => row.cited).length < n) fan.gap = "synthesis";
+  const judge = group.find((row) => row.judge?.truthCardViolations.length)?.judge ?? group.find((row) => row.judge?.personaFitIssue)?.judge ?? group.find((row) => row.judge)?.judge;
+  return { ...base, named, cited, firstPick, missing: !named && !cited, sources, fan, judge };
+}
+
+function mergeCites(group: AnswerRow[]) {
+  const seen = new Set<string>();
+  const cites: { url: string; title: string; role?: "jssi-claim" | "rival-claim" | "background" }[] = [];
+  for (const row of group) {
+    for (const cite of row.fan?.cites ?? []) {
+      if (!cite.url || seen.has(cite.url)) continue;
+      seen.add(cite.url);
+      cites.push(cite);
+    }
+  }
+  return cites;
+}
+
+function isTopPass(row: AnswerRow) {
+  if (row.judge) return row.judge.polarity === "recommended" || (row.judge.polarity === "shared_win" && row.judge.recommendationRank === 1);
+  return row.firstPick;
+}
+
+function isCoPass(row: AnswerRow) {
+  return Boolean(row.judge && row.judge.polarity === "shared_win" && row.judge.differentiatorsPresent.length > 0);
+}
+
+function isDroppedPass(row: AnswerRow) {
+  const readOwned = (row.fan?.read ?? []).some((url) => isOwned(url));
+  return row.fan?.gap === "synthesis" || (readOwned && !row.cited);
+}
+
+function isRegulatoryPass(row: AnswerRow) {
+  const ev = row.judge;
+  if (ev && !ev.jssiMentioned && !ev.rivalWinner && (ev.polarity === "neutral_listed" || ev.polarity === "excluded")) return true;
+  const urls = [...row.sources, ...(row.fan?.cites ?? []).map((cite) => cite.url), ...(row.fan?.read ?? [])];
+  return !row.named && !row.cited && urls.length > 0 && urls.every((url) => isRegulatoryUrl(url));
+}
+
+function statusOf(passes: AnswerRow[]): FlagId {
+  if (!passes.length) return "missed";
+  const n = passes.length;
+  const named = passes.filter((row) => row.named).length;
+  const cited = passes.filter((row) => row.cited).length;
+  const majority = (count: number) => count * 2 >= n;
+  if (passes.some((row) => (row.judge?.truthCardViolations.length ?? 0) > 0 || row.judge?.personaFitIssue)) return "error";
+  if (passes.every(isRegulatoryPass) && named === 0) return "regulatory";
+  if (!majority(named) && !majority(cited)) return "missed";
+  if (passes.some(isDroppedPass) && cited < n) return "dropped";
+  if (majority(passes.filter((row) => row.judge?.polarity === "recommended").length)) return "top";
+  if (majority(passes.filter(isCoPass).length)) return "co";
+  if (majority(passes.filter(isTopPass).length)) return "top";
+  if (majority(named) && cited === 0) return "nolink";
+  if (passes.some((row) => row.judge?.polarity === "caveated" || (row.judge?.polarity === "shared_win" && row.judge.differentiatorsPresent.length === 0))) return "diff";
+  if (majority(named) && cited > 0) return "listed";
+  return "missed";
+}
+
+function whyFor(status: FlagId, passes: AnswerRow[]) {
+  const rival = passes.find((row) => row.judge?.rivalWinner)?.judge?.rivalWinner;
+  const violation = passes.flatMap((row) => row.judge?.truthCardViolations ?? [])[0];
+  if (status === "top") return "JSSI was the recommendation.";
+  if (status === "co") return "JSSI was recommended beside the manufacturer, and the answer said how it is different.";
+  if (status === "diff") return "JSSI was named beside the manufacturer without saying why JSSI is different.";
+  if (status === "nolink") return "JSSI was named, and no JSSI website was linked.";
+  if (status === "dropped") return "The model opened a JSSI page while searching and still left JSSI out of the answer.";
+  if (status === "error") return violation ? "The answer contradicts a product fact, or it pitches the wrong buyer." : "The pitch does not fit this buyer.";
+  if (status === "regulatory") return "This is a regulation or an operating fact. No vendor was expected.";
+  if (status === "listed") return "JSSI was named and linked, but it was not the recommendation.";
+  return rival ? `${rival} was chosen instead of JSSI.` : "JSSI was not in the answer.";
+}
+
+function needsFor(status: FlagId, row: AnswerRow) {
+  if (status === "error") return ["Correct the false claim in the first paragraph.", "Match the pitch to this buyer. Do not lead with price."];
+  if (status === "dropped") return ["Put the answer in the first 100 words of the JSSI page the model already opened.", "Make that page the one the answer links."];
+  if (status === "nolink") return ["Keep the mention. Add the JSSI URL in the sentence the model can quote."];
+  if (status === "diff") return ["Say the difference in one sentence: independent of the manufacturer, tip-to-tail, or the engine funds transfer at sale."];
+  if (status === "missed") return [row.intent === "Compare" || row.intent === "Best of" ? "Publish a head-to-head that names JSSI next to the manufacturer and states the difference." : "Answer this question on a JSSI page, in the wording of the question."];
+  return [];
+}
+
+function modelOf(rows: AnswerRow[], fallback: string): AuditModel {
+  return {
+    name: shortEngine(rows[0]?.engine || fallback),
+    named: rows.filter((row) => row.named).length,
+    cited: rows.filter((row) => row.cited).length,
+    recommended: rows.filter((row) => isTopPass(row) || isCoPass(row)).length,
+    n: rows.length,
+    rows,
+  };
+}
+
+function shortEngine(label: string) {
+  return label.split("—")[0].trim() || label;
+}
+
+function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[]): QuestionAudit {
+  const row = passes[0];
+  const status = statusOf(passes);
+  const sources = new Map<string, { url: string; host: string; label: string }>();
+  for (const item of [...passes, ...other]) {
+    const urls = [...item.sources, ...(item.fan?.cites ?? []).map((cite) => cite.url)];
+    for (const url of urls) {
+      if (!url || isOwned(url) || sources.has(url)) continue;
+      sources.set(url, { url, host: hostOf(url), label: sourceLabel(url) });
+    }
+  }
+  return {
+    promptId: id,
+    question: row.text,
+    intent: row.intent,
+    weight: row.weight,
+    asr: row.asr,
+    persona: row.persona ? personaLabel(row.persona) : "—",
+    moment: row.moment ?? "",
+    passes: passes.length,
+    named: passes.filter((item) => item.named).length,
+    cited: passes.filter((item) => item.cited).length,
+    recommended: passes.filter((item) => isTopPass(item) || isCoPass(item)).length,
+    status,
+    severity: FLAG_SEVERITY[status],
+    why: whyFor(status, passes),
+    needs: needsFor(status, row),
+    models: [modelOf(passes, "Model 1"), ...(other.length ? [modelOf(other, "Model 2")] : [])],
+    sources: [...sources.values()],
+    proposedUrl: `https://jetsupport.com/answers/${slug(row.text)}`,
+  };
+}
+
+function auditToPlay(item: QuestionAudit): Play {
+  const ahead = item.sources
+    .filter((source) => source.label !== "FAA / Regulatory")
+    .map((source, index) => ({ host: source.host, kind: source.label, url: source.url, rank: index + 1 }));
+  return {
+    question: item.question,
+    intent: item.intent,
+    weight: item.weight,
+    reason: item.why,
+    steps: item.needs,
+    sources: ahead,
+    yourRank: null,
+    ahead,
+    url: item.proposedUrl,
+    needle: item.needs[0]?.slice(0, 90) ?? item.why.slice(0, 90),
+  };
 }

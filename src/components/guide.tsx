@@ -132,17 +132,16 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     ],
   },
   reading: {
-    title: "Buyer jobs",
+    title: "Buyer decision stages",
     body: [
-      "Held alone. The model recommended JSSI, and a manufacturer did not take that sentence.",
-      "Beside the OEM. JSSI is named next to GE, Pratt, Rolls-Royce, or Honeywell, and the answer says what is different: independent, Tip-to-Tail, or that the engine funds transfer. That is a win. The manufacturer publishes the fact sheet and will be cited.",
-      "Not clean. JSSI is mentioned, but the difference is missing, or jetsupport.com was not attached.",
-      "Missed. JSSI was left out, or the answer says something that is not true.",
-      "Select. The acquisition. Who should be on the aircraft. Compare and best-of questions.",
-      "Keep. After the buy. Will the funds transfer, and will the program pay for the event.",
-      "Price. The hourly rate and what the aircraft costs to run. A lookup, not the program decision.",
-      "Operate. How the program works, and how a part gets onto the aircraft.",
-      "Chart height. 3 is held alone, 2 is beside the OEM, 1 is not clean, 0 is missed.",
+      "Pass — Top Pick. The model recommended JSSI.",
+      "Pass — Co-Recommended. JSSI is recommended beside the manufacturer, and the answer says how JSSI is different.",
+      "Flag — Missing Differentiator. JSSI is named beside the manufacturer without that difference.",
+      "Flag — Mentioned, No Link. JSSI is named and no JSSI website is linked.",
+      "Flag — Read & Dropped. The model opened a JSSI page and still left JSSI out.",
+      "Flag — Missed. JSSI is absent, or another program was chosen.",
+      "Flag — Fact Error / Wrong Pitch. The answer contradicts a product fact, or it pitches the wrong buyer.",
+      "Compare & Select, Trust & Transfer, Pricing & Cost, and Operations & Parts are the four stages. A regulation question with no vendor is not a miss.",
     ],
   },
   models: {
@@ -212,7 +211,7 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     ],
   },
   mention: {
-    title: "Mention math",
+    title: "Competitor leaderboard",
     body: [
       "This chart is who was named. It is not the buyer job. A shared seat with the manufacturer is not shown here as a loss.",
       "First pick. The model recommended that name. Navy.",

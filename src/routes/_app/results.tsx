@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { productById, scopeOf } from "@/data/bus";
 import { confirmDesk } from "@/lib/desk.functions";
 import { sampleGlance } from "@/lib/sample";
 import { gapWord, roleWord, stabilityOf } from "@/lib/fan";
-import { sourceKind } from "@/lib/score";
+import { buildAudits, responseLine, responseMath } from "@/lib/report";
+import { sourceLabel } from "@/lib/score";
 import { GuideButton } from "@/components/guide";
 import { ReportView } from "@/components/report-view";
 import { useApp, type Analysis } from "@/lib/store";
@@ -131,7 +132,7 @@ function ResultsPage() {
                   <th className="px-4 py-3 font-semibold">Type</th>
                   <th className="px-4 py-3 font-semibold">Plan</th>
                   <th className="px-4 py-3 font-semibold">Engine</th>
-                  <th className="px-4 py-3 font-semibold">Done</th>
+                  <th className="px-4 py-3 font-semibold">Questions</th>
                   <th className="px-4 py-3 font-semibold">When</th>
                 </tr>
               </thead>
@@ -146,7 +147,7 @@ function ResultsPage() {
                     <td className="px-4 py-3">{scopeOf(run.bu).label}</td>
                     <td className="px-4 py-3 capitalize">{run.mode}</td>
                     <td className="px-4 py-3">{run.model || run.rows[0]?.engine || "ChatGPT"}</td>
-                    <td className="px-4 py-3">{run.rows.length}/{run.expected ?? run.rows.length}</td>
+                    <td className="px-4 py-3">{responseLine(responseMath(run))}</td>
                     <td className="px-4 py-3 text-muted">
                       {stamp(run.createdAt)}
                     </td>
@@ -203,18 +204,12 @@ function ResultsPage() {
 }
 
 function Progress({ run }: { run: Analysis }) {
-  const total = run.expected ?? run.rows.length;
-  const done = run.rows.length;
-  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const label =
-    run.status === "running"
-      ? `Running ${done} of ${total}`
-      : run.status === "error"
-        ? run.error || "This run stopped."
-        : `${done} of ${total} complete`;
+  const math = responseMath(run);
+  const pct = math.expected ? Math.min(100, Math.round((math.responses / math.expected) * 100)) : 0;
+  const label = run.status === "running" ? `Running · ${responseLine(math)}` : run.status === "error" ? run.error || "This run stopped." : responseLine(math);
   return (
     <div>
-      <div className="flex items-center justify-between text-sm">
+      <div className="flex items-center justify-between gap-3 text-sm">
         <span className={cn("inline-flex items-center gap-2", run.status === "error" ? "text-danger" : "text-navy")}>
           {label}
           <GuideButton topic="progress" label="How the progress bar works" />
@@ -229,7 +224,10 @@ function Progress({ run }: { run: Analysis }) {
 }
 
 function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: Tab) => void }) {
-  const sources = run.rows.flatMap((r) => {
+  const [flagsOnly, setFlagsOnly] = useState(false);
+  const flagged = useMemo(() => new Set(buildAudits(run).filter((item) => item.severity > 0).map((item) => item.promptId)), [run]);
+  const rows = flagsOnly ? run.rows.filter((row) => flagged.has(row.promptId)) : run.rows;
+  const sources = rows.flatMap((r) => {
     const cites = r.fan?.cites?.length ? r.fan.cites : r.sources.map((url) => ({ url, title: "", role: undefined as string | undefined }));
     return cites.map((cite) => ({ url: cite.url, role: cite.role, prompt: r.text, engine: r.engine }));
   });
@@ -255,6 +253,12 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
           </button>
         ))}
       </div>
+      {(tab === "matrix" || tab === "answers" || tab === "sources") && (
+        <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-navy">
+          <input type="checkbox" checked={flagsOnly} onChange={(e) => setFlagsOnly(e.target.checked)} />
+          Flags only
+        </label>
+      )}
 
       {tab === "matrix" && (
         <div className="mt-4 space-y-3">
@@ -273,12 +277,12 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Cited</th>
                 <th className="px-4 py-3 font-semibold">Named</th>
-                <th className="px-4 py-3 font-semibold">First pick</th>
-                <th className="px-4 py-3 font-semibold">Missing</th>
+                <th className="px-4 py-3 font-semibold">Top pick</th>
+                <th className="px-4 py-3 font-semibold">Not mentioned</th>
               </tr>
             </thead>
             <tbody>
-              {run.rows.map((r) => (
+              {rows.map((r) => (
                 <tr key={`${r.promptId}-${r.read ?? "primary"}-${r.pass ?? 1}-${r.turn ?? 1}`} className="border-t border-line">
                   <td className="px-4 py-3">
                     {r.text}
@@ -293,7 +297,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
                   <td className="px-4 py-3">{mark(r.cited)}</td>
                   <td className="px-4 py-3">{mark(r.named)}</td>
                   <td className="px-4 py-3">{mark(r.firstPick)}</td>
-                  <td className="px-4 py-3 text-danger">{r.missing ? "Missing" : ""}</td>
+                  <td className="px-4 py-3 text-danger">{r.missing ? "Not mentioned" : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -304,7 +308,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
 
       {tab === "answers" && (
         <div className="mt-4 space-y-3">
-          {run.rows.map((r) => (
+          {rows.map((r) => (
             <article key={`${r.promptId}-${r.read ?? "primary"}-${r.pass ?? 1}-${r.turn ?? 1}`} className="rounded-2xl border border-line bg-card p-5">
               <p className="text-xs font-semibold tracking-wide text-faint">
                 {r.intent} · {r.engine}
@@ -323,7 +327,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
       {tab === "sources" && (
         <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-card">
           <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm">
-            <span className="font-semibold text-navy">Owned, Rival, Trade, Other</span>
+            <span className="font-semibold text-navy">Owned, Competitor, Trade press, FAA / Regulatory</span>
             <GuideButton topic="sources" label="What the source labels mean" />
           </div>
           {sources.length === 0 ? (
@@ -332,7 +336,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
             <ul>
               {sources.map((s, i) => (
                 <li key={`${s.url}-${i}`} className="border-b border-line px-4 py-3 last:border-0">
-                  <div className="text-xs font-semibold text-link">{sourceKind(s.url)}{s.role ? ` · ${roleWord(s.role)}` : ""}</div>
+                  <div className="text-xs font-semibold text-link">{sourceLabel(s.url)}{s.role ? ` · ${roleWord(s.role)}` : ""}</div>
                   <div className="text-sm break-all">{s.url}</div>
                   <div className="text-xs text-muted">{s.engine} · {s.prompt}</div>
                 </li>

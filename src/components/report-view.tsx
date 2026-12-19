@@ -1,32 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { buildReport, type Report } from "@/lib/report";
-import { fanBoard, gapWord, stabilityOf } from "@/lib/fan";
-import type { JobBoard } from "@/lib/intelligence";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { buildReport, FLAG_LABEL, type FlagId, type QuestionAudit, type Report, responseLine, responseMath } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
-import { comparePages, matchPages, probeSite } from "@/lib/site.functions";
-import { GuideButton } from "@/components/guide";
-import type { Analysis, GuideTopic } from "@/lib/store";
+import { comparePages, matchPages } from "@/lib/site.functions";
+import { sourceLabel } from "@/lib/score";
+import { isRegulatoryUrl } from "@/lib/judge";
+import type { Analysis } from "@/lib/store";
+import type { Verdict } from "@/lib/intelligence";
 
 export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; mode: "executive" | "detailed" }) {
   const report = buildReport(run, unit);
   const panel = useRef<HTMLDivElement>(null);
   const [fileNote, setFileNote] = useState("");
-  const [site, setSite] = useState<"checking" | "yes" | "no">("checking");
-
-  useEffect(() => {
-    let live = true;
-    probeSite()
-      .then((res) => {
-        if (live) setSite(res.present ? "yes" : "no");
-      })
-      .catch(() => {
-        if (live) setSite("no");
-      });
-    return () => {
-      live = false;
-    };
-  }, [run.id]);
+  const [copied, setCopied] = useState(false);
 
   async function save(kind: "pdf" | "ppt" | "png") {
     setFileNote("");
@@ -40,567 +26,418 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
     }
   }
 
+  async function copyBrief() {
+    try {
+      await navigator.clipboard.writeText(report.brief);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setFileNote("Copy did not run in this browser.");
+    }
+  }
+
+  const math = responseMath(run);
+
   return (
-    <div className="mt-4 space-y-4" ref={panel}>
+    <div className="mt-4 space-y-6" ref={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs font-semibold tracking-[0.18em] text-muted">
-          {mode === "executive" ? "EXECUTIVE" : "DETAILED"} · {report.engine} · UNITED STATES
+          {mode === "executive" ? "EXECUTIVE" : "DETAILED"} · {responseLine(math)}
         </p>
         <div className="flex flex-wrap gap-2">
-          <button className="border border-line bg-card px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>
-            PDF
-          </button>
-          <button className="border border-line bg-card px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>
-            PowerPoint
-          </button>
-          <button className="border border-line bg-card px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>
-            Screenshot
-          </button>
+          <button className="border border-line bg-card px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>PDF</button>
+          <button className="border border-line bg-card px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>PowerPoint</button>
+          <button className="border border-line bg-card px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>Screenshot</button>
         </div>
       </div>
       {fileNote && <p className="text-sm text-muted">{fileNote}</p>}
       {report.partial && (
         <p className="border border-brass bg-card px-4 py-3 text-sm text-brass">
-          Partial picture: {report.done} of {report.expected} answers are in. Do not brief the team until the bar finishes.
+          Still running: {report.done} of {report.expected} responses are in, across {report.n} questions. Wait before you brief this.
         </p>
       )}
+      {mode === "executive" ? <Executive report={report} copied={copied} onCopy={() => void copyBrief()} /> : <Detailed report={report} />}
+    </div>
+  );
+}
 
-      <Panel title="What to do next" topic="actions" startOpen chart={<PlayChart report={report} />}>
-        <p className="text-sm leading-relaxed">
-          {site === "checking" && "Checking https://jetsupport.com/llms.txt."}
-          {site === "yes" && "llms.txt is on jetsupport.com. The model did not need to cite the file. It needs the file to list the page for each question below. llm.txt is not the file models look for."}
-          {site === "no" && "llms.txt is not on jetsupport.com, and llm.txt is not either. Models look for https://jetsupport.com/llms.txt. Publish it with one line per page below. The file does not answer the question. The page does."}
-        </p>
-        <div className="mt-4 space-y-4">
-          {report.plays.slice(0, mode === "executive" ? 3 : 8).map((play) => (
-            <article key={play.question} className="border border-line p-4">
-              <p className="text-xs font-semibold tracking-wide text-faint">{play.intent} · {play.weight}× · {play.yourRank ? `your source rank ${play.yourRank}` : "not a source"}</p>
-              <h3 className="mt-1 font-serif text-xl text-navy">{play.question}</h3>
-              <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
-              {play.ahead.length > 0 && (
-                <p className="mt-2 text-sm">
-                  Trumps you here: {play.ahead.map((seat) => `${seat.rank}. ${seat.host} (${seat.kind}) ${seat.url}`).join("; ")}.
-                </p>
-              )}
-              <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
-                {play.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-              <PageDiff theirs={play.ahead[0]?.url} question={play.question} fallback={play.url} />
-            </article>
-          ))}
-          {report.plays.length === 0 && <p className="text-sm text-muted">No question in this run needs a page. jetsupport.com was source rank 1 where it was the answer.</p>}
-        </div>
-      </Panel>
+function Executive({ report, copied, onCopy }: { report: Report; copied: boolean; onCopy: () => void }) {
+  return (
+    <>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi title="Mention rate" value={`${report.named} / ${report.n}`} note={report.consistency != null ? `${report.consistency}% consistent across repeats` : "Questions where JSSI was named"} />
+        <Kpi title="Website citation rate" value={`${report.cited} / ${report.n}`} note="Questions that linked a JSSI website" />
+        <Kpi title="Recommended rate" value={`${report.first} / ${report.n}`} note="Top pick, or co-recommended with a differentiator" />
+        <Kpi title="Flagged questions" value={String(report.flagged)} note="Questions that need a page or a correction" />
+      </section>
 
-      {stabilityOf(run.rows).length > 0 && (
-        <section className="border border-line bg-card p-5">
-          <h2 className="font-serif text-2xl">Stability</h2>
-          <ul className="mt-3 space-y-2 text-sm">
-            {stabilityOf(run.rows).map((row) => (
-              <li key={row.text}>Cited {row.cited}/{row.n} · Named {row.named}/{row.n} · First pick {row.first}/{row.n}. {row.text}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section>
+        <h2 className="font-serif text-2xl text-navy">Question-by-question</h2>
+        <p className="mt-1 text-sm text-muted">One row per question. Repeats and the second model are inside the row, not extra rows.</p>
+        <AuditTable audits={report.audits} />
+      </section>
 
-      <Panel
-        title="Buyer jobs"
-        topic="reading"
-        chart={<JobChart jobs={report.intel.jobs} />}
-      >
-        <p className="text-sm leading-relaxed">{jobHeadline(report.intel.jobs)}</p>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
-            <article key={job.id} className="border border-line p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-serif text-xl">{job.label}</h3>
-                <span className={jobTone(job.result)}>{jobWord(job.result)}</span>
-              </div>
-              <p className="mt-1 text-xs text-muted">{job.questions} question{job.questions === 1 ? "" : "s"} · {job.buyer}</p>
-              <p className="mt-2 text-sm leading-relaxed">{jobLine(job)}</p>
-            </article>
-          ))}
-        </div>
-      </Panel>
-
-      {report.secondRead.length > 0 && (
-        <Panel title="Model against model" topic="models" chart={<ModelChart rows={report.secondRead} />}>
-          <p className="text-sm text-muted">
-            {report.secondRead.filter((row) => !row.same).length} of {report.secondRead.length} questions split. A split is not the market.
-          </p>
-          <div className="mt-4 space-y-4">
-            {[...report.secondRead].sort((a, b) => Number(a.same) - Number(b.same)).slice(0, mode === "executive" ? 4 : 12).map((row) => (
-              <article key={row.question} className="border border-line p-4">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-semibold text-navy">{row.question}</h3>
-                  <span className={row.same ? "text-sm text-success" : "text-sm text-brass"}>{row.same ? "Agree" : "Split"}</span>
+      <section>
+        <h2 className="font-serif text-2xl text-navy">What to fix first</h2>
+        <div className="mt-3 space-y-4">
+          {report.plays.length === 0 && <p className="text-sm text-muted">Nothing in this run is flagged.</p>}
+          {report.plays.map((play) => {
+            const audit = report.audits.find((item) => item.question === play.question);
+            const commercial = (audit?.sources ?? []).filter((source) => source.label !== "FAA / Regulatory");
+            const regulatory = (audit?.sources ?? []).filter((source) => source.label === "FAA / Regulatory");
+            return (
+              <article key={play.question} className="border border-line bg-card p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {audit && <FlagBadge status={audit.status} />}
+                  <span className="text-xs text-faint">{play.intent} · {play.weight}×</span>
                 </div>
-                <p className="mt-2 text-sm">{row.insight}</p>
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <AnswerPane label={row.primaryModel} seat={row.primary} text={row.primaryAnswer} />
-                  <AnswerPane label={row.otherModel} seat={row.other} text={row.otherAnswer} />
-                </div>
+                <h3 className="mt-2 font-serif text-xl text-navy">{play.question}</h3>
+                <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
+                {play.steps.length > 0 && (
+                  <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+                    {play.steps.map((step) => <li key={step}>{step}</li>)}
+                  </ul>
+                )}
+                {commercial.length > 0 && (
+                  <p className="mt-3 text-sm break-all">Sources cited instead: {commercial.map((source) => `${source.label} · ${source.url}`).join("; ")}</p>
+                )}
+                {regulatory.length > 0 && (
+                  <p className="mt-2 text-sm text-muted">FAA / Regulatory pages were cited. They are not competitors to outrank.</p>
+                )}
+                <PageDiff theirs={commercial[0]?.url} question={play.question} fallback={play.url} />
               </article>
-            ))}
-          </div>
-        </Panel>
-      )}
-
-      {mode === "detailed" && (
-      <>
-      <Panel title="Claims" topic="claims" chart={<ClaimChart report={report} />}>
-        <div className="space-y-3">
-          {groupedClaims(report.intel.claims.filter((claim) => claim.verdict !== "exclusive")).slice(0, 10).map((group) => (
-            <article key={group.question} className="border border-line p-4">
-              <h3 className="font-semibold text-navy">{group.question}</h3>
-              <ul className="mt-3 space-y-3">
-                {group.items.map((claim) => (
-                  <li key={`${claim.verdict}-${claim.sentence}`}>
-                    <span className="text-xs font-semibold tracking-wide text-faint">{verdictLabel(claim.verdict)}</span>
-                    <p className="mt-1 text-sm">{claim.note}</p>
-                    {claim.sentence && claim.sentence !== "JSSI is not in the answer." && (
-                      <p className="mt-1 border-l-2 border-line pl-3 text-sm text-muted">{claim.sentence}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
-          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive").length === 0 && (
-            <p className="text-sm text-muted">No contradicted claim and no missing source in the answers in hand.</p>
-          )}
+            );
+          })}
         </div>
-      </Panel>
+      </section>
 
-      <Panel title="Who the model trusted" topic="trusted" chart={<TrustChart report={report} />}>
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs tracking-wide text-faint">
-            <tr>
-              <th className="py-2 font-semibold">Host</th>
-              <th className="py-2 font-semibold">Role</th>
-              <th className="py-2 font-semibold">Times</th>
-            </tr>
+      <section className="border border-line bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif text-2xl text-navy">Executive brief</h2>
+          <button className="border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={onCopy}>{copied ? "Copied" : "Copy brief"}</button>
+        </div>
+        <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-relaxed">{report.brief}</pre>
+      </section>
+    </>
+  );
+}
+
+function Detailed({ report }: { report: Report }) {
+  const byType = chartByIntent(report.audits);
+  const rivals = report.standings.slice(0, 6).map((row) => ({
+    name: row.you ? "JSSI" : row.name,
+    Mentioned: row.firstPicks + row.shortlisted,
+    "Top pick": row.firstPicks,
+  }));
+  const models = chartByModel(report.audits);
+  const domains = chartDomains(report.audits);
+  return (
+    <>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Performance by question type" note="Mentioned, linked, and recommended. Each bar is a question, not an API call.">
+          <Bars data={byType} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }, { key: "Recommended", fill: "#2E7D5B" }]} />
+        </ChartCard>
+        <ChartCard title="Competitor leaderboard" note="How often each name was mentioned, and how often it was the top pick.">
+          <Bars data={rivals} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Top pick", fill: "#2E7D5B" }]} />
+        </ChartCard>
+        {models.length > 1 && (
+          <ChartCard title="Model 1 vs Model 2" note="Same questions. A split means do not brief either model as the market.">
+            <Bars data={models} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }]} />
+          </ChartCard>
+        )}
+        <ChartCard title="Top cited domains" note="Sites the answers linked instead of, or in addition to, a JSSI page.">
+          <Bars data={domains} keys={[{ key: "Questions", fill: "#162852" }]} />
+        </ChartCard>
+      </div>
+
+      <section className="border border-line bg-card p-4">
+        <h2 className="font-serif text-2xl text-navy">Competitor leaderboard</h2>
+        <table className="mt-3 w-full text-left text-sm">
+          <thead className="text-xs text-faint">
+            <tr><th className="py-2 font-semibold">Name</th><th className="py-2 font-semibold">Top pick</th><th className="py-2 font-semibold">Mentioned</th></tr>
           </thead>
           <tbody>
-            {report.intel.trusted.length === 0 && (
-              <tr>
-                <td colSpan={3} className="py-2 text-muted">No URL was attached.</td>
-              </tr>
-            )}
-            {report.intel.trusted.map((host) => (
-              <tr key={host.host} className="border-t border-line">
-                <td className="py-2 pr-3 font-semibold text-navy">{host.host}</td>
-                <td className="py-2 pr-3">{host.role}</td>
-                <td className="py-2">{host.count}</td>
+            {report.standings.map((row) => (
+              <tr key={row.name} className="border-t border-line">
+                <td className="py-2">{row.you ? "JSSI" : row.name}</td>
+                <td className="py-2">{row.firstPicks}</td>
+                <td className="py-2">{row.firstPicks + row.shortlisted}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </Panel>
+      </section>
 
-      <Panel title="What to publish" topic="publish" chart={<PublishChart report={report} />}>
-        <ol className="list-decimal space-y-3 pl-5 text-sm">
-          {report.intel.publishes.slice(0, 6).map((item) => (
-            <li key={`${item.question}-${item.work}`}>
-              <span className="font-semibold text-navy">{item.work}.</span> {item.because}
-              <span className="mt-1 block text-muted">{item.question}</span>
-              <UrlLine url={item.url} />
+      <section className="border border-line bg-card p-4">
+        <h2 className="font-serif text-2xl text-navy">Cited domains</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          {report.domains.length === 0 && <li className="text-muted">No URLs were attached.</li>}
+          {report.domains.map((row) => (
+            <li key={row.host} className="flex flex-wrap justify-between gap-2 border-t border-line py-2">
+              <span>{row.host}</span>
+              <span className="text-muted">{domainWord(row.kind)} · {row.count}</span>
             </li>
           ))}
-          {report.intel.publishes.length === 0 && <li className="list-none text-muted">Nothing in these answers needs a new page.</li>}
-        </ol>
-      </Panel>
-      </>
-      )}
+        </ul>
+      </section>
 
-      <Panel title="Scoreboard" topic="scoreboard" chart={<><ScoreChart report={report} /><RoleLine run={run} /></>}>
-        <p className="font-serif text-2xl text-navy">{report.narrative}</p>
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Kpi label="Share of voice" value={`${report.share}%`} />
-          <Kpi label="First pick" value={`${report.first}/${report.n}`} />
-          <Kpi label="In the answer" value={`${report.named}/${report.n}`} />
-          <Kpi label="Owned URL" value={`${report.cited}/${report.n}`} />
-          <Kpi label="Weighted score" value={String(report.you.score)} />
+      <section className="border border-line bg-card p-4">
+        <h2 className="font-serif text-2xl text-navy">Owned URLs</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          {report.ownedUrls.length === 0 && <li className="text-muted">No JSSI website was linked.</li>}
+          {report.ownedUrls.map((row) => (
+            <li key={`${row.url}-${row.question}`} className="border-t border-line py-2">
+              <p className="break-all text-link">{row.url}</p>
+              <p className="text-muted">{row.question}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="border border-line bg-card p-4">
+        <h2 className="font-serif text-2xl text-navy">Truth card and claims</h2>
+        <ul className="mt-3 space-y-3 text-sm">
+          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive" && claim.verdict !== "shared").map((claim, index) => (
+            <li key={`${claim.question}-${index}`} className="border-t border-line pt-3">
+              <p className="text-xs font-semibold text-faint">{verdictWord(claim.verdict)}</p>
+              <p className="mt-1 font-medium text-navy">{claim.question}</p>
+              <p className="mt-1 text-muted">{claim.note}</p>
+            </li>
+          ))}
+          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive" && claim.verdict !== "shared").length === 0 && (
+            <li className="text-muted">No fact errors or missing claims in this run.</li>
+          )}
+        </ul>
+      </section>
+
+      <section className="border border-line bg-card p-4">
+        <h2 className="font-serif text-2xl text-navy">Buyer decision stages</h2>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
+            <article key={job.id} className="border border-line p-3">
+              <h3 className="font-serif text-xl">{job.label}</h3>
+              <p className="mt-1 text-sm text-muted">{job.buyer}</p>
+              <p className="mt-2 text-sm">{job.why}</p>
+            </article>
+          ))}
         </div>
-      </Panel>
+      </section>
+    </>
+  );
+}
 
-      <Panel title="Retrieved or cited" topic="fanout" chart={<FanChart run={run} />}>
-        <FanDetail run={run} limit={mode === "executive" ? 4 : 12} />
-      </Panel>
-
-      {mode === "detailed" && (
-      <Panel title="Mention math" topic="mention" chart={<RankChart report={report} />}>
-        <ol className="space-y-2 text-sm">
-          {report.standings.slice(0, 8).map((row, i) => (
-            <li key={row.name} className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-2">
-              <span>
-                {i + 1}. {row.name} {row.you && <span className="text-link">you</span>}
-              </span>
-              <span className="text-muted">
-                {row.firstPicks} first pick · {row.shortlisted} shortlisted · avg rank {row.avgRank ?? "—"} · score {row.score}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Panel>
-      )}
-
-      {mode === "detailed" && (
-        <Panel title="By question type" topic="intents" chart={<IntentChart report={report} />}>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-left text-sm">
-              <thead className="text-xs tracking-wide text-faint">
-                <tr>
-                  <th className="py-2 pr-3 font-semibold">Intent</th>
-                  <th className="py-2 pr-3 font-semibold">Questions</th>
-                  <th className="py-2 pr-3 font-semibold">First pick</th>
-                  <th className="py-2 pr-3 font-semibold">Shortlisted</th>
-                  <th className="py-2 pr-3 font-semibold">Owned URL</th>
-                  <th className="py-2 font-semibold">What to do</th>
+function AuditTable({ audits }: { audits: QuestionAudit[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [pass, setPass] = useState(0);
+  return (
+    <div className="mt-3 overflow-x-auto border border-line bg-card">
+      <table className="w-full min-w-[46rem] text-left text-sm">
+        <thead className="text-xs text-faint">
+          <tr>
+            <th className="px-3 py-3 font-semibold">Question</th>
+            <th className="px-3 py-3 font-semibold">Status</th>
+            <th className="px-3 py-3 font-semibold">Models</th>
+            <th className="px-3 py-3 font-semibold">Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          {audits.map((item) => (
+            <Fragment key={item.promptId}>
+              <tr className="border-t border-line align-top">
+                <td className="px-3 py-3">
+                  <p className="font-medium text-navy">{item.question}</p>
+                  <p className="mt-1 text-xs text-muted">{item.intent} · {item.persona} · {item.weight}×{item.asr ? " · spoken wording" : ""}</p>
+                  <button
+                    className="mt-2 text-sm font-semibold text-link"
+                    onClick={() => {
+                      setOpen(open === item.promptId ? null : item.promptId);
+                      setPass(0);
+                    }}
+                  >
+                    {open === item.promptId ? "Hide response" : "View response"}
+                  </button>
+                </td>
+                <td className="px-3 py-3"><FlagBadge status={item.status} /></td>
+                <td className="px-3 py-3 whitespace-nowrap text-xs">
+                  {item.models.map((model) => (
+                    <p key={model.name}>{model.name}: {model.cited}/{model.n} cited · {model.named}/{model.n} named</p>
+                  ))}
+                </td>
+                <td className="px-3 py-3 text-muted">{item.why}</td>
+              </tr>
+              {open === item.promptId && (
+                <tr className="border-t border-line bg-rail">
+                  <td colSpan={4} className="px-3 py-4">
+                    <ResponseDrawer item={item} pass={pass} setPass={setPass} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {report.bands.map((band) => (
-                  <tr key={band.label} className="border-t border-line align-top">
-                    <td className="py-3 pr-3 font-semibold text-navy">{band.label}</td>
-                    <td className="py-3 pr-3">{band.questions}</td>
-                    <td className="py-3 pr-3">{band.firstPick}/{band.questions}</td>
-                    <td className="py-3 pr-3">{band.shortlisted}/{band.questions}</td>
-                    <td className="py-3 pr-3">{band.cited}/{band.questions}</td>
-                    <td className="py-3">{band.what}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      )}
-
-      <Panel title="Where the sources came from" topic="sources" chart={<><SourceChart report={report} /><QuestionChart report={report} /></>}>
-        <p className="text-sm leading-relaxed text-muted">
-          A source is a page the model searched and chose to attach. Rank 1 is the first host it kept. It is not a backlink on your site.
-        </p>
-      </Panel>
-
-      {(mode === "detailed" || report.peers.length > 0) && (
-        <Panel title="How peers sat next to you" topic="peersat" chart={<PeerChart report={report} />}>
-          <ul className="space-y-2 text-sm leading-relaxed">
-            {report.peers.length === 0 && <li className="text-muted">No peer was named often enough to rank against you.</li>}
-            {report.peers.slice(0, mode === "executive" ? 3 : 5).map((peer) => (
-              <li key={peer.name}>{peer.line}</li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-
-      {mode === "detailed" && (
-        <>
-          <Panel title="Domain analysis" topic="domains" chart={<SourceChart report={report} />}>
-            <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
-              {report.domains[0] && (
-                <li>
-                  Most-cited host: {report.domains[0].host} ({report.domains[0].kind}, {report.domains[0].count}). Put the comparison on jetsupport.com so the model does not have to rent that host.
-                </li>
               )}
-              <li>
-                Your site is in the source mix on {report.cited} of {report.n} answers.
-                {report.ownedUrls.length ? ` URLs used: ${report.ownedUrls.map((u) => u.url).join(", ")}.` : " No jetsupport.com URL was attached."}
-              </li>
-              {report.domains.filter((d) => d.kind === "Rival").length > 0 && (
-                <li>Peer sites cited: {report.domains.filter((d) => d.kind === "Rival").map((d) => d.host).join(", ")}. Those pages are winning the source slot you want.</li>
-              )}
-              {report.domains.filter((d) => d.kind === "Trade").length > 0 && (
-                <li>Trade press cited: {report.domains.filter((d) => d.kind === "Trade").map((d) => d.host).join(", ")}. Useful, and not your page.</li>
-              )}
-              {!report.domains.length && <li>This run attached no URL. A mention with no source cannot be improved by a backlink. It needs a page.</li>}
-            </ol>
-          </Panel>
-
-          <Panel title="Your URLs" topic="owned" chart={<OwnedChart report={report} />}>
-            {report.ownedUrls.length === 0 ? (
-              <p className="text-sm">No jetsupport.com URL was used. There is no owned backlink in this run.</p>
-            ) : (
-              <ul className="space-y-1 text-sm">
-                {report.ownedUrls.map((item) => (
-                  <li key={`${item.url}-${item.question}`} className="break-all">
-                    {item.url}
-                    <span className="mt-0.5 block text-muted">{item.question}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-3 text-sm leading-relaxed">
-              {site === "checking" && "Checking jetsupport.com/llms.txt."}
-              {site === "yes" && "llms.txt is on jetsupport.com. None of these answers cited it. Point it at the comparison pages, then run again."}
-              {site === "no" && "llms.txt is not on jetsupport.com (llm.txt is not either). Publish https://jetsupport.com/llms.txt with the comparison URLs. The model had no map of your pages."}
-            </p>
-          </Panel>
-
-          <Panel title="Questions you can optimize" topic="optimize" chart={<LossChart report={report} />}>
-            <ul className="space-y-3">
-              {report.losses.map((loss) => (
-                <li key={loss.text} className="border-t border-line pt-3 text-sm">
-                  <p className="font-semibold text-navy">{loss.text}</p>
-                  <p className="mt-1 text-muted">
-                    {loss.kind} · {loss.intent} · {loss.weight}×{loss.asr ? " · spoken" : ""}
-                  </p>
-                  <p className="mt-1">{loss.reason}</p>
-                  <UrlLine url={loss.url} />
-                </li>
-              ))}
-              {report.losses.length === 0 && <li className="text-sm text-muted">Nothing to optimize. You were the buy and the source on every answer in hand.</li>}
-            </ul>
-          </Panel>
-
-          <Panel title="Articles and backlinks" topic="articles" chart={<ArticleChart report={report} />}>
-            <ul className="space-y-2 text-sm">
-              {report.articles.map((item) => (
-                <li key={item.url}>
-                  <span className="font-semibold text-navy">{item.title}</span>
-                  <UrlLine url={item.url} />
-                </li>
-              ))}
-            </ul>
-            <ul className="mt-4 space-y-2 text-sm">
-              {report.backlinks.map((item) => (
-                <li key={item.host}>
-                  <span className="font-semibold text-navy">{item.host}</span> · cited on {item.count}. {item.note}
-                </li>
-              ))}
-              {report.backlinks.length === 0 && <li className="text-muted">No peer or trade host to chase. The work is a page on your domain.</li>}
-            </ul>
-          </Panel>
-        </>
-      )}
-
-      <Panel title="Copy this brief" topic="brief" chart={<BriefChart report={report} />}>
-        <pre className="whitespace-pre-wrap border border-line bg-rail p-4 text-sm leading-relaxed">{report.brief}</pre>
-      </Panel>
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-const tip = { border: "1px solid #E1E5EA", borderRadius: 0, boxShadow: "none", fontSize: 12, color: "#162852" };
-
-function Panel({ title, topic, chart, children, startOpen = false }: { title: string; topic: GuideTopic; chart?: ReactNode; children?: ReactNode; startOpen?: boolean }) {
-  const [open, setOpen] = useState(startOpen);
+function ResponseDrawer({ item, pass, setPass }: { item: QuestionAudit; pass: number; setPass: (n: number) => void }) {
+  const count = Math.max(...item.models.map((model) => model.n), 1);
   return (
-    <section className="border border-line bg-card p-5">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-serif text-2xl">
-          {title}
-          <GuideButton topic={topic} label={`About ${title}`} />
-        </h2>
-        {children && (
-          <button type="button" className="shrink-0 text-sm font-semibold text-link" onClick={() => setOpen((value) => !value)}>
-            {open ? "Hide detail" : "Detail"}
-          </button>
-        )}
+    <div className="space-y-4">
+      {count > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: count }, (_, index) => (
+            <button key={index} className={index === pass ? "bg-navy px-3 py-1 text-sm text-white" : "border border-line bg-card px-3 py-1 text-sm"} onClick={() => setPass(index)}>
+              Pass {index + 1}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={item.models.length > 1 ? "grid gap-3 lg:grid-cols-2" : "grid gap-3"}>
+        {item.models.map((model) => {
+          const row = model.rows[Math.min(pass, model.rows.length - 1)];
+          if (!row) return null;
+          return (
+            <article key={model.name} className="border border-line bg-card p-3">
+              <p className="text-xs font-semibold text-faint">{model.name} · pass {Math.min(pass, model.rows.length - 1) + 1}</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{row.answer || "No answer."}</p>
+              {row.fan && row.fan.queries.length > 0 && <p className="mt-3 text-sm">Searches: {row.fan.queries.join(" · ")}</p>}
+              <p className="mt-2 text-sm">Pages read: {row.fan?.read.length ? row.fan.read.map((url) => urlBadge(url)).join(" · ") : "None recorded"}</p>
+              <p className="mt-1 break-all text-sm">Pages cited: {(row.fan?.cites.length ? row.fan.cites.map((cite) => cite.url) : row.sources).map((url) => urlBadge(url)).join(" · ") || "None"}</p>
+              {row.judge && (
+                <p className="mt-2 text-sm text-muted">
+                  Rank {row.judge.recommendationRank ?? "—"} · {polarityWord(row.judge.polarity)}
+                  {row.judge.differentiatorsPresent.length ? ` · Differentiators: ${row.judge.differentiatorsPresent.join(", ")}` : " · No differentiator stated"}
+                  {row.judge.truthCardViolations.length ? ` · Truth card: ${row.judge.truthCardViolations.join(", ")}` : " · Truth card clear"}
+                  {row.judge.rivalWinner ? ` · Competitor chosen: ${row.judge.rivalWinner}` : " · No competitor chosen"}
+                  {row.judge.personaFitIssue ? " · Wrong pitch for this buyer" : ""}
+                </p>
+              )}
+            </article>
+          );
+        })}
       </div>
-      {chart}
-      {open && children && <div className="mt-4 border-t border-line pt-4">{children}</div>}
+    </div>
+  );
+}
+
+function urlBadge(url: string) {
+  return `${sourceLabel(url)} ${url}`;
+}
+
+function polarityWord(value: string) {
+  if (value === "recommended") return "Top pick";
+  if (value === "shared_win") return "Co-recommended";
+  if (value === "neutral_listed") return "Listed, not recommended";
+  if (value === "caveated") return "Named with a caveat";
+  if (value === "excluded") return "Left out";
+  return value;
+}
+
+function FlagBadge({ status }: { status: FlagId }) {
+  const tone = status === "top" || status === "co"
+    ? "bg-[#e7f4ee] text-success"
+    : status === "diff" || status === "nolink"
+      ? "bg-[#fbf3e4] text-brass"
+      : status === "dropped" || status === "missed" || status === "error"
+        ? "bg-[#fbeceb] text-danger"
+        : "bg-chip text-navy";
+  return <span className={`inline-block px-2 py-1 text-xs font-semibold ${tone}`}>{FLAG_LABEL[status]}</span>;
+}
+
+function Kpi({ title, value, note }: { title: string; value: string; note: string }) {
+  return (
+    <article className="border border-line bg-card p-4">
+      <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
+      <p className="mt-2 font-serif text-3xl text-navy">{value}</p>
+      <p className="mt-1 text-sm text-muted">{note}</p>
+    </article>
+  );
+}
+
+function ChartCard({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <section className="border border-line bg-card p-4">
+      <h2 className="font-serif text-xl text-navy">{title}</h2>
+      <p className="mt-1 text-xs text-muted">{note}</p>
+      <div className="mt-3 h-56">{children}</div>
     </section>
   );
 }
 
-function Bars({
-  data,
-  bars,
-}: {
-  data: Record<string, string | number>[];
-  bars: { key: string; fill: string; name: string }[];
-}) {
-  if (!data.length) return <p className="mt-3 text-sm text-muted">Nothing to chart in this run.</p>;
+function Bars({ data, keys }: { data: Record<string, string | number>[]; keys: { key: string; fill: string }[] }) {
+  if (!data.length) return <p className="text-sm text-muted">Nothing to chart.</p>;
   return (
-    <div className="mt-4 h-64">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 8 }}>
-          <CartesianGrid vertical={false} stroke="#e1e5ea" />
-          <XAxis dataKey="name" stroke="#6b7785" fontSize={11} interval={0} angle={-18} textAnchor="end" height={56} />
-          <YAxis allowDecimals={false} stroke="#6b7785" fontSize={12} width={28} />
-          <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
-          {bars.map((bar) => (
-            <Bar key={bar.key} dataKey={bar.key} name={bar.name} fill={bar.fill} barSize={14} />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke="#e1e5ea" />
+        <XAxis dataKey="name" stroke="#6b7785" fontSize={11} interval={0} />
+        <YAxis allowDecimals={false} width={28} stroke="#6b7785" fontSize={11} />
+        <Tooltip cursor={{ fill: "#F2F5F9" }} />
+        <Legend />
+        {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={14} />)}
+      </BarChart>
+    </ResponsiveContainer>
   );
 }
 
-function ModelChart({ rows }: { rows: Report["secondRead"] }) {
-  const a = rows[0]?.primaryModel || "Model 1";
-  const b = rows[0]?.otherModel || "Model 2";
-  const data = [
-    { name: "First pick", one: rows.filter((row) => row.primaryFirst).length, two: rows.filter((row) => row.otherFirst).length },
-    { name: "Named", one: rows.filter((row) => row.primaryNamed).length, two: rows.filter((row) => row.otherNamed).length },
-    { name: "Owned URL", one: rows.filter((row) => row.primaryCited).length, two: rows.filter((row) => row.otherCited).length },
-    { name: "Absent", one: rows.filter((row) => !row.primaryNamed).length, two: rows.filter((row) => !row.otherNamed).length },
-  ];
-  return (
-    <>
-      <Bars data={data} bars={[{ key: "one", fill: "#162852", name: a }, { key: "two", fill: "#629CCD", name: b }]} />
-      <p className="text-xs text-muted">
-        <span className="mr-2 inline-block h-2 w-3 bg-navy align-middle" /> {a}
-        <span className="ml-4 mr-2 inline-block h-2 w-3 bg-[#629CCD] align-middle" /> {b}
-      </p>
-    </>
-  );
+function chartByIntent(audits: QuestionAudit[]) {
+  const order = ["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"];
+  return order
+    .map((intent) => {
+      const mine = audits.filter((item) => item.intent === intent);
+      if (!mine.length) return null;
+      return {
+        name: intent,
+        Mentioned: mine.filter((item) => item.named * 2 >= item.passes).length,
+        Cited: mine.filter((item) => item.cited * 2 >= item.passes).length,
+        Recommended: mine.filter((item) => item.recommended * 2 >= item.passes).length,
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => Boolean(row));
 }
 
-function ClaimChart({ report }: { report: Report }) {
-  const counts = new Map<string, number>();
-  for (const claim of report.intel.claims) {
-    if (claim.verdict === "exclusive") continue;
-    const label = verdictLabel(claim.verdict);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+function chartByModel(audits: QuestionAudit[]) {
+  const names: string[] = [];
+  for (const audit of audits) for (const model of audit.models) if (!names.includes(model.name)) names.push(model.name);
+  return names.map((name) => {
+    const rows = audits.map((audit) => audit.models.find((model) => model.name === name)).filter((model): model is QuestionAudit["models"][number] => Boolean(model));
+    return {
+      name,
+      Mentioned: rows.filter((model) => model.n > 0 && model.named * 2 >= model.n).length,
+      Cited: rows.filter((model) => model.n > 0 && model.cited * 2 >= model.n).length,
+    };
+  });
+}
+
+function chartDomains(audits: QuestionAudit[]) {
+  const map = new Map<string, number>();
+  for (const audit of audits) {
+    const seen = new Set<string>();
+    for (const source of audit.sources) {
+      if (seen.has(source.host) || isRegulatoryUrl(source.url)) continue;
+      seen.add(source.host);
+      map.set(source.host, (map.get(source.host) ?? 0) + 1);
+    }
   }
-  const data = [...counts.entries()].map(([name, value]) => ({ name, value }));
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Answers" }]} />;
+  return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, Questions]) => ({ name, Questions }));
 }
 
-function TrustChart({ report }: { report: Report }) {
-  const data = report.intel.trusted.slice(0, 6).map((host) => ({ name: host.host.replace(/^www\./, ""), value: host.count }));
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Times cited" }]} />;
+function domainWord(kind: string) {
+  if (kind === "Owned") return "Owned";
+  if (kind === "Rival") return "Competitor";
+  if (kind === "Trade") return "Trade press";
+  return kind;
 }
 
-function PublishChart({ report }: { report: Report }) {
-  const counts = new Map<string, number>();
-  for (const item of report.intel.publishes) counts.set(item.work, (counts.get(item.work) ?? 0) + 1);
-  const data = [...counts.entries()].map(([name, value]) => ({ name, value }));
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Pages" }]} />;
-}
-
-function ScoreChart({ report }: { report: Report }) {
-  const voice = report.n ? Math.round((report.share / 100) * report.n) : 0;
-  const data = [
-    { name: "First pick", value: report.first },
-    { name: "Named", value: report.named },
-    { name: "Owned URL", value: report.cited },
-    { name: "Voice", value: voice },
-  ];
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Answers" }]} />;
-}
-
-function IntentChart({ report }: { report: Report }) {
-  const data = report.bands.map((band) => ({
-    name: band.label.split("—")[0].trim(),
-    first: band.firstPick,
-    short: band.shortlisted,
-    cited: band.cited,
-  }));
-  return (
-    <Bars
-      data={data}
-      bars={[
-        { key: "first", fill: "#162852", name: "First pick" },
-        { key: "short", fill: "#629CCD", name: "Shortlisted" },
-        { key: "cited", fill: "#9aa5b2", name: "Owned URL" },
-      ]}
-    />
-  );
-}
-
-function PlayChart({ report }: { report: Report }) {
-  const data = report.plays.slice(0, 6).map((play, index) => ({
-    name: `Q${index + 1}`,
-    ahead: play.ahead.length || (play.yourRank ? 0 : report.n ? 1 : 0),
-  }));
-  return (
-    <>
-      <Bars data={data} bars={[{ key: "ahead", fill: "#162852", name: "Sources ahead of you" }]} />
-      {data.length > 0 && <p className="text-xs text-muted">Q1 is the first question in Detail. Height is how many sources sit ahead of jetsupport.com.</p>}
-    </>
-  );
-}
-
-function PeerChart({ report }: { report: Report }) {
-  const data = report.peers.slice(0, 6).map((peer) => ({ name: peer.name, withYou: peer.withYou, tookBuy: peer.tookBuy }));
-  return (
-    <Bars
-      data={data}
-      bars={[
-        { key: "withYou", fill: "#629CCD", name: "Named with you" },
-        { key: "tookBuy", fill: "#162852", name: "Took the buy" },
-      ]}
-    />
-  );
-}
-
-function OwnedChart({ report }: { report: Report }) {
-  const data = [
-    { name: "Cited you", value: report.cited },
-    { name: "Did not", value: Math.max(0, report.n - report.cited) },
-  ];
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Answers" }]} />;
-}
-
-function LossChart({ report }: { report: Report }) {
-  const counts = new Map<string, number>();
-  for (const loss of report.losses) counts.set(loss.kind, (counts.get(loss.kind) ?? 0) + 1);
-  const data = [...counts.entries()].map(([name, value]) => ({ name, value }));
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Questions" }]} />;
-}
-
-function ArticleChart({ report }: { report: Report }) {
-  const data = [
-    { name: "Pages to write", value: report.articles.length },
-    { name: "Hosts already cited", value: report.backlinks.length },
-  ];
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Count" }]} />;
-}
-
-function BriefChart({ report }: { report: Report }) {
-  const data = [
-    { name: "Pages to write", value: report.plays.length },
-    { name: "Model splits", value: report.secondRead.filter((row) => !row.same).length },
-  ];
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Count" }]} />;
-}
-
-function FanChart({ run }: { run: Analysis }) {
-  const board = fanBoard(run.rows.filter((row) => row.read !== "second"));
-  if (!board.recorded) return <p className="mt-3 text-sm text-muted">This run did not record the searches. Run it again to see what was read and what was cited.</p>;
-  const data = [
-    { name: "Cited", value: board.cited },
-    { name: "Read, dropped", value: board.synthesis },
-    { name: "Never found", value: board.retrieval },
-    { name: "From memory", value: board.memory },
-  ].filter((row) => row.value > 0);
-  return <Bars data={data} bars={[{ key: "value", fill: "#162852", name: "Questions" }]} />;
-}
-
-function FanDetail({ run, limit }: { run: Analysis; limit: number }) {
-  const board = fanBoard(run.rows.filter((row) => row.read !== "second"));
-  if (!board.recorded) return <p className="text-sm text-muted">Nothing was recorded.</p>;
-  return (
-    <div className="space-y-4 text-sm">
-      {board.hitlist.length > 0 && (
-        <p>
-          Cited instead of you: {board.hitlist.map((item) => `${item.kind}: ${item.url}`).join("; ")}.
-        </p>
-      )}
-      <ul className="space-y-3">
-        {board.questions.slice(0, limit).map((row) => (
-          <li key={row.question} className="border-t border-line pt-3">
-            <p className="font-semibold text-navy">{row.question}</p>
-            <p className="mt-1 text-muted">{gapWord(row.gap)} · {row.form === "inline" ? "Inline link" : row.form === "unlinked" ? "Unlinked mention" : "No mention"}</p>
-            {row.cites.length > 0 && (
-              <ul className="mt-1 space-y-1">
-                {row.cites.map((cite) => (
-                  <li key={cite.url} className="break-all">{cite.role || "Source"}: {cite.url}</li>
-                ))}
-              </ul>
-            )}
-            {row.queries.length > 0 && <p className="mt-1">Searches: {row.queries.join(" · ")}</p>}
-            {row.dropped.length > 0 && <p className="mt-1 break-all">Opened and dropped: {row.dropped.join(", ")}</p>}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+function verdictWord(verdict: Verdict) {
+  if (verdict === "wrong") return "Fact error";
+  if (verdict === "wrong-argument") return "Wrong pitch";
+  if (verdict === "closed-out" || verdict === "absent") return "Missed";
+  if (verdict === "shared-thin") return "Missing differentiator";
+  if (verdict === "source-gap") return "Mentioned, no link";
+  if (verdict === "seated") return "Not a vendor question";
+  return verdict;
 }
 
 function PageDiff({ theirs, question, fallback }: { theirs?: string; question: string; fallback: string }) {
@@ -632,10 +469,10 @@ function PageDiff({ theirs, question, fallback }: { theirs?: string; question: s
   }, [question]);
   return (
     <div className="mt-3 text-sm">
-      <p className="text-muted">{note || "Matching a page on the sitemap."}</p>
+      <p className="text-muted">{matched === "pending" ? "Matching a page on the sitemap." : note || (matched === "yes" ? "Update existing page" : "Create new page")}</p>
       {matched === "yes" && ours && <p className="mt-1 break-all text-link">{ours}</p>}
       {matched === "no" && <UrlLine url={fallback} />}
-      {theirs && (
+      {theirs && !isRegulatoryUrl(theirs) && (
         <button
           type="button"
           className="mt-2 border border-navy px-3 py-1.5 text-sm font-semibold text-navy"
@@ -650,7 +487,7 @@ function PageDiff({ theirs, question, fallback }: { theirs?: string; question: s
             }).catch(() => setNote("The page comparison did not run."));
           }}
         >
-          Compare with the page that won
+          Compare with the winning page
         </button>
       )}
       {diff && (
@@ -686,7 +523,7 @@ function SignalCard({ title, signal }: { title: string; signal: Signal }) {
     ["Transfer in the opening", signal.transfer ? "Yes" : "No"],
   ];
   return (
-    <div className="border border-line p-3">
+    <div className="border border-line bg-card p-3">
       <p className="font-semibold text-navy">{title}</p>
       <ul className="mt-2 space-y-1">
         {rows.map(([label, value]) => (
@@ -698,210 +535,3 @@ function SignalCard({ title, signal }: { title: string; signal: Signal }) {
 }
 
 type Signal = { words: number; direct: boolean; table: boolean; list: boolean; faq: boolean; dated: boolean; schema: boolean; tip: boolean; transfer: boolean };
-
-function RoleLine({ run }: { run: Analysis }) {
-  const rows = run.rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
-  let jssi = 0;
-  let rival = 0;
-  let background = 0;
-  for (const row of rows) {
-    for (const cite of row.fan?.cites ?? []) {
-      if (cite.role === "jssi-claim") jssi += 1;
-      else if (cite.role === "rival-claim") rival += 1;
-      else if (cite.role === "background") background += 1;
-    }
-  }
-  if (!jssi && !rival && !background) return null;
-  return (
-    <p className="mt-2 text-xs text-muted">
-      Citation role · JSSI claim {jssi} · Rival claim {rival} · Background {background}. A claim citation is attached to that sentence. Background was read and does not anchor a brand.
-    </p>
-  );
-}
-
-function jobWord(result: JobBoard["result"]) {
-  if (result === "win") return "Held alone";
-  if (result === "shared") return "Beside the OEM";
-  if (result === "partial") return "Not clean";
-  if (result === "loss") return "Missed";
-  return "Not asked";
-}
-
-function jobTone(result: JobBoard["result"]) {
-  if (result === "win") return "text-sm font-semibold text-success";
-  if (result === "shared") return "text-sm font-semibold text-link";
-  if (result === "loss") return "text-sm font-semibold text-danger";
-  return "text-sm font-semibold text-brass";
-}
-
-function jobLine(job: JobBoard) {
-  if (job.result === "loss" && job.why.startsWith("False")) return job.why;
-  if (job.result === "win") return "JSSI was the recommendation. A manufacturer did not take the sentence.";
-  if (job.result === "shared") return "JSSI is named next to the manufacturer, and the answer says what is different.";
-  if (job.result === "partial") return "JSSI is mentioned, but the difference is missing or jetsupport.com was not cited.";
-  if (job.result === "loss") return "JSSI was left out, or another program was the answer on its own.";
-  return "No question in this run asked this.";
-}
-
-function jobHeadline(jobs: JobBoard[]) {
-  const live = jobs.filter((job) => job.result !== "empty");
-  if (!live.length) return "This run did not ask a buyer job.";
-  const bits = live.map((job) => `${job.label} is ${jobWord(job.result).toLowerCase()}`);
-  return bits.join(". ") + ".";
-}
-
-function JobChart({ jobs }: { jobs: JobBoard[] }) {
-  const score: Record<JobBoard["result"], number> = { win: 3, shared: 2, partial: 1, loss: 0, empty: 0 };
-  const fill: Record<JobBoard["result"], string> = { win: "#2E7D5B", shared: "#162852", partial: "#B7791F", loss: "#B4322B", empty: "#9aa5b2" };
-  const data = jobs.filter((job) => job.result !== "empty").map((job) => ({ name: job.label, score: score[job.result], fill: fill[job.result] }));
-  if (!data.length) return null;
-  return (
-    <div>
-      <div className="h-44">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="#e1e5ea" />
-            <XAxis dataKey="name" stroke="#6b7785" fontSize={12} />
-            <YAxis domain={[0, 3]} ticks={[0, 1, 2, 3]} width={28} stroke="#6b7785" fontSize={12} />
-            <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
-            <Bar dataKey="score" barSize={18}>
-              {data.map((row) => (
-                <Cell key={row.name} fill={row.fill} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="text-xs text-muted">3 held alone · 2 beside the OEM · 1 not clean · 0 missed</p>
-    </div>
-  );
-}
-
-function SourceChart({ report }: { report: Report }) {
-  const topOther = report.domains.find((row) => row.kind !== "Owned")?.host;
-  const data = report.domains.slice(0, 8).map((row) => ({
-    name: row.host,
-    count: row.count,
-    fill: row.kind === "Owned" ? "#162852" : row.host === topOther ? "#629CCD" : "#9aa5b2",
-  }));
-  if (!data.length) return <p className="mt-3 text-sm text-muted">This run attached no URL, so there is no source rank yet.</p>;
-  return (
-    <div className="mt-4 h-64">
-      <div className="h-56">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} layout="vertical" margin={{ left: 8, right: 8, top: 8, bottom: 0 }}>
-            <CartesianGrid horizontal={false} stroke="#e1e5ea" />
-            <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={12} />
-            <YAxis type="category" dataKey="name" width={150} stroke="#6b7785" fontSize={12} />
-            <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
-            <Bar dataKey="count" barSize={10}>
-              {data.map((row) => (
-                <Cell key={row.name} fill={row.fill} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="text-xs text-muted">
-        <span className="mr-3 inline-block h-2 w-3 bg-navy align-middle" /> Your domain
-        <span className="mr-3 ml-4 inline-block h-2 w-3 bg-[#629CCD] align-middle" /> Host cited most often besides you
-        <span className="ml-4 inline-block h-2 w-3 bg-[#9aa5b2] align-middle" /> Other hosts
-        <span className="ml-3">Times the model attached the host.</span>
-      </p>
-    </div>
-  );
-}
-
-function QuestionChart({ report }: { report: Report }) {
-  const data = report.plays.slice(0, 6).map((play) => ({
-    name: play.question.length > 36 ? `${play.question.slice(0, 34)}…` : play.question,
-    ahead: play.ahead.length,
-  }));
-  if (!data.length) return null;
-  return (
-    <div className="mt-6 h-64">
-      <p className="text-sm font-semibold text-navy">Hosts ahead of you, by question</p>
-      <div className="mt-2 h-52">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 40 }}>
-            <CartesianGrid vertical={false} stroke="#e1e5ea" />
-            <XAxis dataKey="name" interval={0} angle={-25} textAnchor="end" height={70} stroke="#6b7785" fontSize={11} />
-            <YAxis allowDecimals={false} stroke="#6b7785" fontSize={12} />
-            <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
-            <Bar dataKey="ahead" fill="#162852" barSize={18} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
-
-function AnswerPane({ label, seat, text }: { label: string; seat: string; text: string }) {
-  const short = text.length > 320 ? `${text.slice(0, 318)}…` : text;
-  return (
-    <div className="bg-rail p-3">
-      <p className="text-xs font-semibold tracking-wide text-faint">{label} · {seat}</p>
-      <p className="mt-2 text-sm leading-relaxed">{short || "No answer."}</p>
-    </div>
-  );
-}
-
-function verdictLabel(verdict: string) {
-  const labels: Record<string, string> = {
-    absent: "Not in the answer",
-    shared: "Shared seat",
-    "shared-thin": "Seat, condition missing",
-    "source-gap": "No owned URL",
-    "closed-out": "Closed out",
-    wrong: "False",
-    "wrong-argument": "Wrong argument",
-    seated: "Named only",
-  };
-  return labels[verdict] ?? verdict;
-}
-
-function groupedClaims<T extends { question: string }>(claims: T[]) {
-  const groups: { question: string; items: T[] }[] = [];
-  for (const claim of claims) {
-    const found = groups.find((group) => group.question === claim.question);
-    if (found) found.items.push(claim);
-    else groups.push({ question: claim.question, items: [claim] });
-  }
-  return groups;
-}
-
-function Kpi({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="border border-line bg-rail p-3">
-      <div className="text-xs text-muted">{label}</div>
-      <div className="mt-1 font-serif text-3xl text-navy">{value}</div>
-    </div>
-  );
-}
-
-function RankChart({ report }: { report: Report }) {
-  const data = report.standings.slice(0, 6).map((row) => ({
-    name: row.you ? `${row.name} (you)` : row.name,
-    first: row.firstPicks,
-    short: row.shortlisted,
-  }));
-  if (!data.length) return null;
-  return (
-    <div className="mt-4 h-64">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 8, top: 8, bottom: 0 }}>
-          <CartesianGrid horizontal={false} stroke="#e1e5ea" />
-          <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={12} />
-          <YAxis type="category" dataKey="name" width={140} stroke="#6b7785" fontSize={12} />
-          <Tooltip cursor={{ fill: "#F2F5F9" }} contentStyle={tip} />
-          <Bar dataKey="first" name="First pick" fill="#162852" barSize={8} />
-          <Bar dataKey="short" name="Shortlisted" fill="#9aa5b2" barSize={8} />
-        </BarChart>
-      </ResponsiveContainer>
-      <p className="mt-1 text-xs text-muted">
-        <span className="mr-3 inline-block h-2 w-3 bg-navy align-middle" /> First pick (the buy)
-        <span className="mr-3 ml-4 inline-block h-2 w-3 bg-[#9aa5b2] align-middle" /> Shortlisted
-      </p>
-    </div>
-  );
-}

@@ -29,11 +29,10 @@ export async function downloadPpt(report: Report) {
   cover.addText(report.narrative, { x: 0.5, y: 1.6, w: 9, h: 1.2, fontSize: 16, color: "353D47" });
   cover.addText(
     [
-      { text: `Share of voice  ${report.share}%`, options: { breakLine: true } },
-      { text: `First pick  ${report.first}/${report.n}`, options: { breakLine: true } },
-      { text: `In the answer  ${report.named}/${report.n}`, options: { breakLine: true } },
-      { text: `Owned URL  ${report.cited}/${report.n}`, options: { breakLine: true } },
-      { text: `Weighted score  ${report.you.score}`, options: { breakLine: true } },
+      { text: `Mention rate  ${report.named}/${report.n}`, options: { breakLine: true } },
+      { text: `Website citations  ${report.cited}/${report.n}`, options: { breakLine: true } },
+      { text: `Recommended  ${report.first}/${report.n}`, options: { breakLine: true } },
+      { text: `Flagged questions  ${report.flagged}`, options: { breakLine: true } },
     ],
     { x: 0.5, y: 3.1, w: 9, h: 2, fontSize: 18, color: "162852" },
   );
@@ -50,7 +49,7 @@ export async function downloadPpt(report: Report) {
   });
 
   const rank = ppt.addSlide();
-  rank.addText("How you ranked", { x: 0.5, y: 0.3, w: 9, h: 0.4, fontSize: 22, color: "162852" });
+  rank.addText("Competitor leaderboard", { x: 0.5, y: 0.3, w: 9, h: 0.4, fontSize: 22, color: "162852" });
   rank.addText(
     report.standings
       .slice(0, 8)

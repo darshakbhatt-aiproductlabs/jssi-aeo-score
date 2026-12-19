@@ -1,4 +1,5 @@
 import type { CiteRole } from "@/lib/judge";
+import { isRegulatoryUrl } from "@/lib/judge";
 import { hostOf, isOwned } from "@/lib/owned";
 
 export type Gap = "cited" | "synthesis" | "retrieval" | "memory" | "unknown";
@@ -31,7 +32,7 @@ export function fanFrom(input: {
   else if (ownedRead) gap = "synthesis";
   else if (input.named) gap = "memory";
   else if (queries.length || read.length) gap = "retrieval";
-  const form: CiteForm = ownedCite ? "inline" : input.named ? "unlinked" : "none";
+  const form: CiteForm = ownedCite || input.cited ? "inline" : input.named ? "unlinked" : "none";
   return { queries, read, cites, gap, form };
 }
 
@@ -42,7 +43,7 @@ export function fanBoard(rows: { text: string; fan?: Fan }[]) {
   for (const row of live) {
     if (!row.fan || row.fan.gap === "cited") continue;
     for (const cite of row.fan.cites) {
-      if (isOwned(cite.url)) continue;
+      if (isOwned(cite.url) || isRegulatoryUrl(cite.url)) continue;
       const kind = cite.role === "rival-claim" ? archetype(hostOf(cite.url)) : archetype(hostOf(cite.url));
       const current = pages.get(cite.url) ?? { n: 0, kind };
       current.n += 1;
@@ -96,7 +97,7 @@ function outreachKind(kind: string) {
 function archetype(host: string) {
   if (/ainonline|aviationweek|flyingmag|bjtonline|businessjet/.test(host)) return "Trade";
   if (/reddit|quora|youtube|stack|jetnet|vref|controller\.com/.test(host)) return "Community";
-  if (/faa\.gov|wikipedia|skybrary/.test(host)) return "Reference";
+  if (/faa\.gov|ecfr\.gov|govinfo\.gov|law\.cornell\.edu|wikipedia|skybrary/.test(host)) return "Reference";
   if (/geaerospace|rolls-royce|honeywell|rtx\.|txtav|bombardier|gulfstream|embraer|dassault/.test(host)) return "Manufacturer";
   if (/campsystems|veryon|eap\.aero|standardaero/.test(host)) return "Peer";
   return "Other";

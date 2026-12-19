@@ -1,5 +1,6 @@
 import type { Scope } from "@/data/bus";
 import { isOwned } from "@/lib/owned";
+import { isRegulatoryUrl } from "@/lib/judge";
 
 const BRAND = /\b(jssi|jet\s*support|jetsupport|traxxall|traxall|aviator\s*mx|aviatormx|conklin)\b/i;
 
@@ -33,15 +34,18 @@ export function voiceShare(flags: { named: boolean; cited: boolean; firstPick: b
   return Math.round((hits / flags.length) * 100);
 }
 
-export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Other" {
+export function sourceLabel(url: string): "Owned" | "Competitor" | "Trade Press" | "FAA / Regulatory" | "Other" {
   if (isOwned(url)) return "Owned";
-  if (/ainonline|businessjet|aviationweek|flyingmag|bjtonline/i.test(url)) return "Trade";
-  if (
-    /geaerospace|rolls-royce|honeywell|rtx\.com|txtav|bombardier|dassault|gulfstream|embraer|campsystems|veryon|jetnet|standardaero/i.test(
-      url,
-    )
-  )
-    return "Rival";
+  if (isRegulatoryUrl(url)) return "FAA / Regulatory";
+  if (/ainonline|businessjet|aviationweek|flyingmag|bjtonline/i.test(url)) return "Trade Press";
+  if (/geaerospace|rolls-royce|honeywell|rtx\.com|txtav|bombardier|dassault|gulfstream|embraer|campsystems|veryon|jetnet|standardaero|eap\.aero/i.test(url)) return "Competitor";
+  return "Other";
+}
+export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Other" {
+  const label = sourceLabel(url);
+  if (label === "Owned") return "Owned";
+  if (label === "Trade Press") return "Trade";
+  if (label === "Competitor") return "Rival";
   return "Other";
 }
 

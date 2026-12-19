@@ -208,7 +208,9 @@ function RunsPage() {
       const sources = Array.from(new Set([...scored.sources, ...citedUrls]));
       const cited = sources.some((url) => isOwned(url));
       const named = pack.evaluation ? pack.evaluation.jssiMentioned : scored.named;
-      const firstPick = pack.evaluation ? pack.evaluation.polarity === "recommended" : scored.firstPick;
+      const firstPick = pack.evaluation
+        ? pack.evaluation.polarity === "recommended" || (pack.evaluation.polarity === "shared_win" && pack.evaluation.recommendationRank === 1)
+        : scored.firstPick;
       return {
         promptId: row.id,
         text: fill(row.text, rivalNames),
@@ -580,9 +582,9 @@ function RunsPage() {
             In this run
             <GuideButton topic="in-run" label="What this panel counts" />
           </h2>
-          <p className="mt-2 text-sm font-semibold text-navy">
-            {selected.length} questions · {chosenModel.label}
-            {composer.second ? ` and ${modelById(modelB).label}` : ""} = {calls} calls
+          <p className="mt-2 inline-flex max-w-full flex-wrap border border-line bg-chip px-3 py-1.5 text-sm font-semibold text-navy">
+            {selected.length} questions × {secondOn ? 2 : 1} {secondOn ? "models" : "model"} × {passes} {passes === 1 ? "repeat" : "repeats"} = {selected.length * passes * (secondOn ? 2 : 1)} API calls
+            {followCount > 0 ? ` + ${followCount} follow-up${followCount === 1 ? "" : "s"}` : ""}
           </p>
           <p className="mt-1 text-sm text-muted">About {money(cost)}. List price plus one web search per call. {composer.repeat || composer.follow ? "Sent one question at a time." : `Sent ${GLANCE_BATCH} at a time.`} Not a bill.</p>
           <ul className="mt-4 max-h-64 space-y-3 overflow-auto">

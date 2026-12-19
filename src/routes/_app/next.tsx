@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_app/next")({
 });
 
 const now = [
-  ["Buyer jobs", "Select, keep, price, operate. A shared seat with the OEM is not scored as a loss."],
+  ["Buyer decision stages", "Compare and select, trust and transfer, pricing, and operations. A shared recommendation beside the manufacturer is not a loss."],
   ["Truth card", "A sentence that says JSSI builds the engine, is an insurer, or wins by being cheapest is marked false."],
   ["The chain", "Conklin, then financing, then the program, then tracking, then the part. Each question is tagged with that moment and that person."],
   ["One question, one page", "The action names the question, the hosts that outrank jetsupport.com, and the sentence the page has to say."],

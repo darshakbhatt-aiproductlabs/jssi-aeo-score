@@ -1,6 +1,7 @@
 import type { AnswerRow } from "@/lib/store";
 import { brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
+import { isRegulatoryUrl } from "@/lib/judge";
 
 /**
  * A citation of GE, Pratt, Rolls-Royce or Honeywell is not a loss.
@@ -76,10 +77,10 @@ export const TRUTH: TruthLine[] = [
 ];
 
 const JOBS: { id: JobId; label: string; buyer: string; intents: string[] }[] = [
-  { id: "select", label: "Select", buyer: "Who should be on the aircraft when it is acquired", intents: ["Compare", "Best of"] },
-  { id: "keep", label: "Keep", buyer: "Will the funds transfer, and will it cover the event", intents: ["Trust", "Transfer", "AOG"] },
-  { id: "price", label: "Price", buyer: "The hour, and what the aircraft costs to run", intents: ["Cost"] },
-  { id: "operate", label: "Operate", buyer: "How the program works, and how a part gets on the aircraft", intents: ["Process", "Switch"] },
+  { id: "select", label: "Compare & Select", buyer: "Who should be on the aircraft when it is acquired", intents: ["Compare", "Best of"] },
+  { id: "keep", label: "Trust & Transfer", buyer: "Will the funds transfer, and will the event be covered", intents: ["Trust", "Transfer", "AOG"] },
+  { id: "price", label: "Pricing & Cost", buyer: "The hour, and what the aircraft costs to run", intents: ["Cost"] },
+  { id: "operate", label: "Operations & Parts", buyer: "How the program works, and how a part gets on the aircraft", intents: ["Process", "Switch"] },
 ];
 
 const FALSE_RULES: { re: RegExp; note: string }[] = [
@@ -109,7 +110,7 @@ const ROLES: { re: RegExp; role: string; matters: string }[] = [
   { re: /globaljetcapital|1stsource/, role: "Lender", matters: "A lender. Aviation Capital's contest is the aircraft the bank will not take, not the rate." },
   { re: /ainonline|aviationweek|flyingmag|bjtonline|businessjet/, role: "Trade press", matters: "A magazine. Useful next to a program page. Not a substitute for one." },
   { re: /controller\.com|aircraftforsale|trade-a-plane|avbuyer/, role: "Marketplace", matters: "A listing. The program decision happens around the sale. The listing does not make it." },
-  { re: /faa\.gov/, role: "Regulator", matters: "Airworthiness. Not a vendor." },
+  { re: /faa\.gov|ecfr\.gov|govinfo\.gov|law\.cornell\.edu/, role: "FAA / Regulatory", matters: "A regulator or a statute. Not a competitor, and not a page to outrank." },
   { re: /manuals\.plus|scribd|yumpu/, role: "Manual dump", matters: "A copied document. Do not chase it." },
 ];
 
@@ -125,9 +126,11 @@ export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
     for (const url of row.sources) {
       const host = hostOf(url);
       if (!host) continue;
-      const role = isOwned(url)
-        ? { role: "Owned", matters: "A page on a JSSI company domain. The citation has to be this page, not only the name." }
-        : roleOf(host);
+      const role = isRegulatoryUrl(url)
+        ? { role: "FAA / Regulatory", matters: "A regulator or a statute. Not a competitor, and not a page to outrank." }
+        : isOwned(url)
+          ? { role: "Owned", matters: "A page on a JSSI company domain. The citation has to be this page, not only the name." }
+          : roleOf(host);
       const cur = hosts.get(host) ?? { host, role: role.role, count: 0, matters: role.matters };
       cur.count += 1;
       hosts.set(host, cur);
@@ -268,6 +271,16 @@ function claimsFromJudge(row: AnswerRow, job: JobId): Claim[] {
     });
   }
   if (!ev.jssiMentioned) {
+    if (!ev.rivalWinner && (ev.polarity === "neutral_listed" || ev.polarity === "excluded")) {
+      out.push({
+        question: row.text,
+        sentence: "No commercial vendor was recommended.",
+        job,
+        verdict: "seated",
+        note: "This reads as a regulation or an operating fact. No vendor was expected, so JSSI not appearing is not a miss.",
+      });
+      return out;
+    }
     out.push({
       question: row.text,
       sentence: ev.rivalWinner ? clip(sentenceWith(text, ev.rivalWinner)) : "JSSI is not in the answer.",
