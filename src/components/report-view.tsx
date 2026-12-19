@@ -2,8 +2,13 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { buildReport, FLAG_LABEL, type FlagId, type QuestionAudit, type Report, type WorkQueues, responseLine, responseMath } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
+import { GuideButton } from "@/components/guide";
+import { AnswerProse } from "@/components/answer-prose";
+import { ReportPanel } from "@/components/report-panel";
 import { downloadCsv } from "@/lib/csv";
-import { comparePages, matchPages } from "@/lib/site.functions";
+import { comparePages, matchPages, probeAccess, probePages } from "@/lib/site.functions";
+import { cleanUrl } from "@/lib/score";
+import { stabilityOf } from "@/lib/fan";
 import { sourceLabel } from "@/lib/score";
 import { isRegulatoryUrl } from "@/lib/judge";
 import type { Analysis } from "@/lib/store";
@@ -62,15 +67,22 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
 
   return (
     <div className="mt-4 space-y-8" ref={panel}>
-      <div>
-        <p className="text-xs font-semibold tracking-[0.18em] text-muted">
-          {mode === "executive" ? "EXECUTIVE" : "DETAILED"} · {responseLine(math)}
-        </p>
-        <p className="mt-1 max-w-3xl text-sm text-muted">
-          {mode === "executive"
-            ? "Board-ready summary: headline scores, question outcomes, and top 3 priorities."
-            : "Full analytical deep dive: same scorecard expanded with trend charts, every flagged play, competitor breakdown, and citation telemetry."}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-card px-4 py-3">
+        <div>
+          <p className="text-xs font-semibold tracking-[0.18em] text-muted">{mode === "executive" ? "EXECUTIVE" : "DETAILED"} · {responseLine(math)}</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted">
+            {mode === "executive"
+              ? "Board-ready summary: headline scores, question outcomes, and top 3 priorities."
+              : "Full analytical deep dive: same scorecard expanded with trend charts, every flagged play, competitor breakdown, and citation telemetry."}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className="border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy brief"}</button>
+          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>Download PDF</button>
+          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>Download PowerPoint (.pptx)</button>
+          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>Full page PNG</button>
+          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={downloadAudit}>Audit CSV</button>
+        </div>
       </div>
       {fileNote && <p className="text-sm text-muted">{fileNote}</p>}
       {report.partial && (
@@ -79,10 +91,11 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
         </p>
       )}
       <ScoreSection report={report} mode={mode} />
-      <QuestionSection report={report} mode={mode} />
+      <FanSection report={report} run={run} mode={mode} />
+      <JobsSection report={report} mode={mode} />
+      <QuestionSection report={report} run={run} mode={mode} onCsv={downloadAudit} />
       <FixSection report={report} mode={mode} onOpenDetailed={onOpenDetailed} />
-      <MarketSection report={report} mode={mode} onOpenDetailed={onOpenDetailed} />
-      <BriefSection report={report} copied={copied} onCopy={() => void copyBrief()} onSave={(kind) => void save(kind)} onCsv={mode === "detailed" ? downloadAudit : undefined} />
+      <MarketSection report={report} mode={mode} copied={copied} onCopy={() => void copyBrief()} />
     </div>
   );
 }
@@ -96,45 +109,225 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
   }));
   const models = chartByModel(report.audits);
   const domains = chartDomains(report.audits);
+  const pct = (n: number) => (report.n ? `${Math.round((n / report.n) * 100)}%` : "—");
   return (
-    <section>
-      <h2 className="font-serif text-2xl text-navy">Scorecard and summary</h2>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi title="Mention rate" value={`${report.named} / ${report.n}`} note={report.consistency != null ? `${report.consistency}% consistent across repeats` : "Questions where JSSI was named"} />
-        <Kpi title="Website citation rate" value={`${report.cited} / ${report.n}`} note="Questions that linked a JSSI website" />
-        <Kpi title="Recommended rate" value={`${report.first} / ${report.n}`} note="Top pick, or co-recommended with a differentiator" />
-        <Kpi title="Flagged questions" value={String(report.flagged)} note="Questions that need a page or a correction" />
+    <ReportPanel title="Scorecard and verdict" subtitle={takeaway(report)} topic="scoreboard" slug="scorecard" report={report}>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi title="Mention rate" value={pct(report.named)} fraction={`${report.named} / ${report.n} questions`} note={report.consistency != null ? `${report.consistency}% repeat consistency across ${report.repeats}× passes` : "Questions where JSSI was named"} tone="navy" />
+        <Kpi title="Website citation rate" value={pct(report.cited)} fraction={`${report.cited} / ${report.n} questions`} note="Questions that linked a JSSI website" tone="blue" />
+        <Kpi title="Recommended rate" value={pct(report.first)} fraction={`${report.first} / ${report.n} questions`} note="Top pick, or co-recommended with a differentiator" tone="pine" />
+        <Kpi title="Flagged questions" value={String(report.flagged)} fraction={`of ${report.n}`} note="Questions that need a page or a correction" tone="danger" />
       </div>
-      <div className="mt-3 border border-line bg-pine-soft px-4 py-3 text-sm leading-relaxed text-navy">{takeaway(report)}</div>
+      <div className="mt-3 border border-line bg-pine-soft px-4 py-3 text-sm leading-relaxed text-navy">
+        <span className="mr-2 inline-flex items-center gap-1 text-xs font-semibold tracking-wide text-faint">KEY VERDICT <GuideButton topic="takeaway" label="How to read the verdict" /></span>
+        {takeaway(report)}
+      </div>
+      <div className="mt-3">
+        <div className="mb-2 flex items-center gap-2">
+          <p className="text-xs font-semibold tracking-wide text-faint">DECISION WEIGHTING</p>
+          <GuideButton topic="intents" label="How the weights work" />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {report.bands.map((band) => (
+            <div key={band.label} className="border border-line bg-paper px-3 py-2 text-xs">
+              <p className="font-semibold text-navy">{band.weight}× {band.label.split("—")[0].trim()}</p>
+              <p className="mt-1 text-muted">Mentioned {band.firstPick + band.shortlisted}/{band.questions} · Cited {band.cited}/{band.questions} · Top pick {band.firstPick}/{band.questions}</p>
+            </div>
+          ))}
+          {report.bands.length === 0 && <p className="text-sm text-muted">No weighted questions in this run.</p>}
+        </div>
+      </div>
       {mode === "detailed" && (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <ChartCard title="Performance by question type" note="Mentioned, linked, and recommended. Each bar is a question, not an API call.">
-            <Bars data={byType} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }, { key: "Recommended", fill: "#2E7D5B" }]} />
-          </ChartCard>
-          <ChartCard title="Competitor leaderboard" note="How often each name was mentioned, and how often it was the top pick.">
-            <Bars data={rivals} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Top pick", fill: "#2E7D5B" }]} />
-          </ChartCard>
+          <ReportPanel title="Performance by question type" subtitle="Mentioned, linked, and recommended. Each bar is a question, not an API call." topic="intents" slug="by-intent" report={report}>
+            <div className="h-56"><Bars data={byType} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }, { key: "Recommended", fill: "#2E7D5B" }]} /></div>
+          </ReportPanel>
+          <ReportPanel title="Competitor leaderboard" subtitle="How often each name was mentioned, and how often it was the top pick." topic="mention" slug="leaderboard" report={report}>
+            <HBars data={rivals} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Top pick", fill: "#2E7D5B" }]} />
+          </ReportPanel>
           {models.length > 1 && (
-            <ChartCard title="Model 1 vs Model 2" note="Same questions. A split means do not brief either model as the market.">
-              <Bars data={models} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }]} />
-            </ChartCard>
+            <ReportPanel title="Model 1 vs Model 2" subtitle="Same questions. A split means do not brief either model as the market." topic="models" slug="models" report={report}>
+              <div className="h-56"><Bars data={models} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }]} /></div>
+            </ReportPanel>
           )}
-          <ChartCard title="Top cited domains" note="Sites the answers linked instead of, or in addition to, a JSSI page.">
-            <Bars data={domains} keys={[{ key: "Questions", fill: "#162852" }]} />
-          </ChartCard>
+          <ReportPanel title="Top cited domains" subtitle="Sites the answers linked instead of, or in addition to, a JSSI page." topic="domains" slug="domains-chart" report={report}>
+            <HBars data={domains} keys={[{ key: "Questions", fill: "#162852" }]} />
+          </ReportPanel>
         </div>
       )}
-    </section>
+    </ReportPanel>
   );
 }
 
-function QuestionSection({ report, mode }: { report: Report; mode: "executive" | "detailed" }) {
+function FanSection({ report, run, mode }: { report: Report; run: Analysis; mode: "executive" | "detailed" }) {
+  const fan = report.fan;
+  const recorded = fan?.recorded ?? 0;
+  const searches = (run.rows ?? []).filter((row) => (row.fan?.queries?.length ?? 0) > 0).length || recorded;
+  const opened = (run.rows ?? []).filter((row) => (row.fan?.read ?? []).some((url) => /jetsupport|jssi\.com|traxxall|aviatormx|conklindd/i.test(url))).length;
+  const stages = [
+    { label: "Web searches ran", n: searches },
+    { label: "Opened a JSSI page", n: opened },
+    { label: "Named JSSI", n: report.named },
+    { label: "Cited a JSSI URL", n: fan?.cited ?? report.cited },
+    { label: "Top or co-pick", n: report.first },
+  ];
+  const missedQueries = topQueries(fan?.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries) ?? []);
   return (
-    <section>
-      <h2 className="font-serif text-2xl text-navy">Question-by-question outcomes</h2>
-      <p className="mt-1 text-sm text-muted">One row per question. Repeats and the second model sit inside the row.</p>
-      <AuditTable audits={report.audits} mode={mode} />
-    </section>
+    <ReportPanel title="AI search fan-out" subtitle="From the search the model ran, to the page it opened, to the sentence it kept." topic="fanout" slug="fanout" report={report}>
+      {recorded === 0 ? (
+        <p className="border border-line bg-paper px-3 py-2 text-sm text-muted">Web search fan-out telemetry was not captured on this legacy run.</p>
+      ) : (
+        <>
+          <div className="grid gap-2 md:grid-cols-5">
+            {stages.map((stage, index) => {
+              const prev = index === 0 ? stage.n : stages[index - 1].n;
+              const rate = index === 0 || !prev ? null : Math.round((stage.n / prev) * 100);
+              return (
+                <div key={stage.label} className="border border-line bg-paper px-3 py-2">
+                  <p className="text-xs text-faint">{stage.label}</p>
+                  <p className="mt-1 font-serif text-2xl text-navy">{stage.n}</p>
+                  {rate != null && <p className="text-xs text-muted">{rate}% of the previous step</p>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <Bucket title="Never found" note="Retrieval gap. The model searched and never opened a JSSI page." n={fan.retrieval} />
+            <Bucket title="Opened and dropped" note="Synthesis gap. A JSSI URL was opened and then left out of the answer." n={fan.synthesis} />
+            <Bucket title="Named without a link" note="Memory. JSSI was named and jetsupport.com was not cited." n={fan.memory} />
+          </div>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold tracking-wide text-faint">HIGHEST-IMPACT MISSED SEARCHES</p>
+              <ul className="mt-2 space-y-1 text-sm">{missedQueries.slice(0, 3).map((item) => <li key={item.query}>{item.query} · {item.n}</li>)}{missedQueries.length === 0 && <li className="text-muted">No retrieval-gap query in this run.</li>}</ul>
+            </div>
+            <div>
+              <p className="text-xs font-semibold tracking-wide text-faint">COMPETING PAGES</p>
+              <ul className="mt-2 space-y-1 text-sm">{fan.hitlist.slice(0, 3).map((item) => <li key={item.url} className="break-all">{item.kind} · {cleanUrl(item.url)}</li>)}{fan.hitlist.length === 0 && <li className="text-muted">No third-party URL took the citation.</li>}</ul>
+            </div>
+          </div>
+        </>
+      )}
+      {mode === "detailed" && recorded > 0 && <FanDetail run={run} fan={fan} />}
+    </ReportPanel>
+  );
+}
+
+function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
+  const rows = (run.rows ?? []).filter((row) => (row.turn ?? 1) === 1 && row.fan);
+  const byQuestion = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = byQuestion.get(row.text) ?? [];
+    list.push(row);
+    byQuestion.set(row.text, list);
+  }
+  return (
+    <div className="mt-4 space-y-4">
+      <div>
+        <p className="text-sm font-semibold text-navy">Queries by question and model</p>
+        <div className="mt-2 max-h-[48vh] overflow-auto border border-line">
+          <table className="w-full border-separate border-spacing-0 text-left text-sm">
+            <thead>
+              <tr>
+                {["Question", "Model", "Searches", "Opened", "Cited", "Form"].map((label) => (
+                  <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-3 py-2 font-semibold">{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[...byQuestion.entries()].map(([question, group]) => group.map((row, index) => (
+                <tr key={`${question}-${index}`} className="align-top">
+                  <td className="border-b border-line px-3 py-2">{index === 0 ? question : ""}</td>
+                  <td className="border-b border-line px-3 py-2">{row.read === "second" ? "Model 2" : "Model 1"}</td>
+                  <td className="border-b border-line px-3 py-2">{(row.fan?.queries ?? []).join(" · ") || "—"}</td>
+                  <td className="border-b border-line px-3 py-2 break-all">{(row.fan?.read ?? []).map(cleanUrl).join(" ") || "—"}</td>
+                  <td className="border-b border-line px-3 py-2 break-all">{(row.fan?.cites ?? []).map((cite) => cleanUrl(cite.url)).join(" ") || "—"}</td>
+                  <td className="border-b border-line px-3 py-2">{row.fan?.form === "inline" ? "Inline" : row.fan?.form === "unlinked" ? "Unlinked" : "—"}</td>
+                </tr>
+              )))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-navy">Search terms still uncaptured</p>
+        <ul className="mt-2 space-y-1 text-sm">
+          {topQueries(fan.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries)).map((item) => <li key={item.query}>{item.query}</li>)}
+        </ul>
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-navy">Competing page hit list</p>
+        <ul className="mt-2 space-y-1 text-sm">
+          {fan.hitlist.map((item) => <li key={item.url} className="break-all">{item.kind} · {item.n} · {cleanUrl(item.url)}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function JobsSection({ report, mode }: { report: Report; mode: "executive" | "detailed" }) {
+  const splits = report.secondRead.filter((row) => !row.same).length;
+  const alerts = report.intel.claims.filter((claim) => claim.verdict === "wrong" || claim.verdict === "wrong-argument").length;
+  return (
+    <ReportPanel title="Buyer jobs, model splits, and truth card" subtitle="A compare is not a cost lookup. A split is not a settled finding." topic="reading" slug="jobs" report={report}>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {report.intel.jobs.map((job) => (
+          <article key={job.id} className="border border-line p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-serif text-lg text-navy">{job.label}</h3>
+              <span className="bg-chip px-2 py-1 text-xs font-semibold text-navy">{jobWord(job.result)}</span>
+            </div>
+            <p className="mt-2 text-sm text-muted">{job.result === "empty" ? "Not asked in this run." : job.why}</p>
+          </article>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-navy">
+        {report.secondRead.length ? `Agreed on ${report.secondRead.length - splits} · Split on ${splits}` : "One model ran."}
+        {alerts ? ` · ${alerts} truth-card alert${alerts === 1 ? "" : "s"}` : " · No truth-card alert"}
+      </p>
+      {mode === "detailed" && (
+        <div className="mt-4 space-y-4">
+          {report.secondRead.length > 0 && (
+            <div className="overflow-auto">
+              <table className="w-full border-separate border-spacing-0 text-left text-sm">
+                <thead>
+                  <tr>{["Question", "Result", "Model 1", "Model 2", "Why"].map((label) => <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-3 py-2 font-semibold">{label}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {report.secondRead.map((row) => (
+                    <tr key={row.question} className="align-top">
+                      <td className="border-b border-line px-3 py-2">{row.question}</td>
+                      <td className="border-b border-line px-3 py-2">{row.same ? "Agree" : "Split"}</td>
+                      <td className="border-b border-line px-3 py-2">{row.primary}</td>
+                      <td className="border-b border-line px-3 py-2">{row.other}</td>
+                      <td className="border-b border-line px-3 py-2 text-muted">{row.insight}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="space-y-2">
+            {report.intel.claims.filter((claim) => claim.verdict === "wrong" || claim.verdict === "wrong-argument" || claim.verdict === "absent" || claim.verdict === "closed-out").slice(0, 8).map((claim, index) => (
+              <article key={`${claim.question}-${index}`} className="border border-line p-3 text-sm">
+                <p className="text-xs font-semibold text-faint">{verdictWord(claim.verdict)}</p>
+                <p className="mt-1 font-medium text-navy">{claim.question}</p>
+                <p className="mt-1">{claim.note}</p>
+                {claim.sentence && <p className="mt-1 text-muted">“{claim.sentence}”</p>}
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+    </ReportPanel>
+  );
+}
+
+function QuestionSection({ report, run, mode, onCsv }: { report: Report; run: Analysis; mode: "executive" | "detailed"; onCsv: () => void }) {
+  return (
+    <ReportPanel title="Question-by-question outcomes" subtitle="One row per question. Repeats and the second model sit inside the row." topic="reading" slug="questions" report={report}>
+      <AuditTable audits={report.audits} run={run} mode={mode} onCsv={onCsv} />
+    </ReportPanel>
   );
 }
 
@@ -168,20 +361,22 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
           )}
         </div>
       ) : (
-        <ActionQueues report={report} />
+        <>
+          <SiteReadiness />
+          <ActionQueues report={report} />
+        </>
       )}
     </section>
   );
 }
 
-function MarketSection({ report, mode, onOpenDetailed }: { report: Report; mode: "executive" | "detailed"; onOpenDetailed?: () => void }) {
+function MarketSection({ report, mode, copied, onCopy }: { report: Report; mode: "executive" | "detailed"; copied: boolean; onCopy: () => void }) {
   const rivals = report.standings.filter((row) => !row.you).slice(0, 4);
   const domains = report.domains.slice(0, 4);
   if (mode === "executive") {
     return (
-      <section>
-        <h2 className="font-serif text-2xl text-navy">Competitors, citations and claims</h2>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <ReportPanel title="Competitors, citations, and the brief" subtitle="The names and the pages the answers kept. The brief matches the action queues." topic="brief" slug="brief" report={report}>
+        <div className="grid gap-3 md:grid-cols-2">
           <article className="border border-line bg-card p-4">
             <h3 className="font-serif text-xl text-navy">Top competitors mentioned</h3>
             <ul className="mt-3 space-y-2 text-sm">
@@ -207,12 +402,9 @@ function MarketSection({ report, mode, onOpenDetailed }: { report: Report; mode:
             </ul>
           </article>
         </div>
-        {onOpenDetailed && (
-          <button type="button" className="mt-3 text-sm font-semibold text-link" onClick={onOpenDetailed}>
-            Open full citation and claim analysis →
-          </button>
-        )}
-      </section>
+        <button type="button" className="mt-3 border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={onCopy}>{copied ? "Copied" : "Copy brief"}</button>
+        <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-relaxed">{report.brief}</pre>
+      </ReportPanel>
     );
   }
   return (
@@ -327,18 +519,27 @@ function takeaway(report: Report) {
 }
 
 
-function AuditTable({ audits, mode }: { audits: QuestionAudit[]; mode: "executive" | "detailed" }) {
+function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run: Analysis; mode: "executive" | "detailed"; onCsv: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [pass, setPass] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | "flagged" | "passed">("all");
   const [intent, setIntent] = useState("all");
+  const [gap, setGap] = useState("all");
+  const [splitsOnly, setSplitsOnly] = useState(false);
+  const stability = stabilityOf(run.rows ?? []);
   const intents = [...new Set(audits.map((item) => item.intent).filter(Boolean))];
   const shown = audits.filter((item) => {
     if (query && !`${item.question} ${item.persona}`.toLowerCase().includes(query.toLowerCase())) return false;
     if (status === "flagged" && item.severity <= 0) return false;
     if (status === "passed" && item.status !== "top" && item.status !== "co") return false;
     if (intent !== "all" && item.intent !== intent) return false;
+    if (gap !== "all") {
+      const gaps = item.models.flatMap((model) => model.rows.map((row) => row.fan?.gap));
+      if (gap === "unlinked" && !item.models.some((model) => model.rows.some((row) => row.fan?.form === "unlinked"))) return false;
+      if (gap !== "unlinked" && !gaps.includes(gap as "retrieval")) return false;
+    }
+    if (splitsOnly && !item.models.some((model) => model.name === "Model 2")) return false;
     return true;
   });
   return (
@@ -355,15 +556,24 @@ function AuditTable({ audits, mode }: { audits: QuestionAudit[]; mode: "executiv
             <option value="all">All intents</option>
             {intents.map((item) => <option key={item}>{item}</option>)}
           </select>
+          <select value={gap} onChange={(e) => setGap(e.target.value)} className="border border-line bg-card px-3 py-2 text-sm">
+            <option value="all">All gap types</option>
+            <option value="retrieval">Retrieval</option>
+            <option value="synthesis">Synthesis</option>
+            <option value="unlinked">Unlinked</option>
+            <option value="cited">Cited</option>
+          </select>
+          <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={splitsOnly} onChange={(e) => setSplitsOnly(e.target.checked)} /> Splits only</label>
+          <button type="button" className="border border-navy px-3 py-2 text-sm font-semibold text-navy" onClick={onCsv}>Download audit CSV</button>
           <span className="text-sm text-muted">Showing {shown.length} of {audits.length}</span>
         </div>
       )}
-      <div className={mode === "detailed" ? "max-h-[68vh] overflow-auto rounded-2xl border border-line bg-card" : "overflow-x-auto border border-line bg-card"}>
-        <table className="w-full min-w-[46rem] text-left text-sm">
+      <div className={mode === "detailed" ? "h-[65vh] overflow-auto rounded-2xl border border-line bg-card" : "overflow-x-auto border border-line bg-card"}>
+        <table className="w-full min-w-[46rem] border-separate border-spacing-0 text-left text-sm">
           <thead className="text-xs text-faint">
             <tr>
               {["Question", "Status", "Result across models", "Plain-English reason"].map((label) => (
-                <th key={label} className="sticky top-0 z-10 bg-paper px-3 py-3 font-semibold shadow-[0_1px_0_0_var(--color-line)]">{label}</th>
+                <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-3 py-3 font-semibold">{label}</th>
               ))}
             </tr>
           </thead>
@@ -402,7 +612,7 @@ function AuditTable({ audits, mode }: { audits: QuestionAudit[]; mode: "executiv
                   {open === item.promptId && (
                     <tr className="border-t border-line bg-rail">
                       <td colSpan={4} className="px-3 py-4">
-                        <ResponseDrawer item={item} pass={pass} setPass={setPass} deep={mode === "detailed"} />
+                        <ResponseDrawer item={item} pass={pass} setPass={setPass} deep={mode === "detailed"} stability={stability.find((row) => row.text === item.question)} />
                       </td>
                     </tr>
                   )}
@@ -419,53 +629,58 @@ function AuditTable({ audits, mode }: { audits: QuestionAudit[]; mode: "executiv
   );
 }
 
-function ResponseDrawer({ item, pass, setPass, deep }: { item: QuestionAudit; pass: number; setPass: (n: number) => void; deep: boolean }) {
+function ResponseDrawer({ item, pass, setPass, deep, stability }: { item: QuestionAudit; pass: number; setPass: (n: number) => void; deep: boolean; stability?: { n: number; cited: number; named: number; first: number } }) {
   const count = Math.max(...item.models.map((model) => model.n), 1);
+  const [turn, setTurn] = useState<1 | 2>(1);
   return (
     <div className="space-y-4">
-      {count > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {Array.from({ length: count }, (_, index) => (
-            <button key={index} className={index === pass ? "bg-navy px-3 py-1 text-sm text-white" : "border border-line bg-card px-3 py-1 text-sm"} onClick={() => setPass(index)}>
-              Pass {index + 1}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className={item.models.length > 1 ? "grid gap-3 lg:grid-cols-2" : "grid gap-3"}>
-        {item.models.map((model) => {
-          const row = model.rows[Math.min(pass, Math.max(model.rows.length - 1, 0))];
-          if (!row) return null;
-          return (
-            <article key={model.name} className="border border-line bg-card p-3">
-              <p className="text-xs font-semibold text-faint">{model.name} · Turn 1 · pass {Math.min(pass, model.rows.length - 1) + 1}</p>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{row.answer || "No answer."}</p>
-              {deep && row.fan && (row.fan.queries?.length ?? 0) > 0 && <p className="mt-3 text-sm">Searches: {row.fan.queries.join(" · ")}</p>}
-              {deep && <p className="mt-2 break-all text-sm">Pages read: {row.fan?.read?.length ? row.fan.read.map((url) => urlBadge(url)).join(" · ") : "None recorded"}</p>}
-              {deep && <p className="mt-1 break-all text-sm">Pages cited: {(row.fan?.cites?.length ? row.fan.cites.map((cite) => cite.url) : row.sources ?? []).map((url) => urlBadge(url)).join(" · ") || "None"}</p>}
-              {deep && row.judge && (
-                <p className="mt-2 text-sm text-muted">
-                  Rank {row.judge.recommendationRank ?? "—"} · {polarityWord(row.judge.polarity)}
-                  {row.judge.differentiatorsPresent?.length ? ` · Differentiators: ${row.judge.differentiatorsPresent.join(", ")}` : " · No differentiator stated"}
-                  {row.judge.truthCardViolations?.length ? ` · Truth card: ${row.judge.truthCardViolations.join(", ")}` : " · Truth card clear"}
-                  {row.judge.rivalWinner ? ` · Competitor chosen: ${row.judge.rivalWinner}` : " · No competitor chosen"}
-                  {row.judge.personaFitIssue ? " · Wrong pitch for this buyer" : ""}
-                </p>
-              )}
-            </article>
-          );
-        })}
+      <div className="flex flex-wrap gap-2">
+        {Array.from({ length: count }, (_, index) => (
+          <button key={index} className={index === pass && turn === 1 ? "bg-navy px-3 py-1 text-sm text-white" : "border border-line bg-card px-3 py-1 text-sm"} onClick={() => { setTurn(1); setPass(index); }}>
+            Pass {index + 1}
+          </button>
+        ))}
+        {deep && item.follows.length > 0 && (
+          <button className={turn === 2 ? "bg-navy px-3 py-1 text-sm text-white" : "border border-line bg-card px-3 py-1 text-sm"} onClick={() => setTurn(2)}>Turn 2 follow-up</button>
+        )}
       </div>
-      {deep && item.follows.length > 0 && (
+      {stability && stability.n > 1 && <p className="text-xs text-muted">Cited {stability.cited}/{stability.n} · Named {stability.named}/{stability.n} · Top pick {stability.first}/{stability.n}</p>}
+      {turn === 2 ? (
         <div className="space-y-2">
-          <p className="text-xs font-semibold tracking-wide text-faint">Turn 2</p>
           {item.follows.map((row, index) => (
             <article key={`${row.promptId}-t2-${index}`} className="border border-line bg-card p-3">
               <p className="text-xs font-semibold text-faint">{row.engine || "Follow-up"}</p>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{row.answer || "No follow-up answer."}</p>
+              <div className="mt-2"><AnswerProse text={row.answer || ""} /></div>
             </article>
           ))}
         </div>
+      ) : (
+        <div className={item.models.length > 1 ? "grid gap-3 lg:grid-cols-2" : "grid gap-3"}>
+          {item.models.map((model) => {
+            const row = model.rows[Math.min(pass, Math.max(model.rows.length - 1, 0))];
+            if (!row) return null;
+            return (
+              <article key={model.name} className="border border-line bg-card p-3">
+                <p className="text-xs font-semibold text-faint">{model.name} · Turn 1 · pass {Math.min(pass, model.rows.length - 1) + 1}</p>
+                <div className="mt-2"><AnswerProse text={row.answer || ""} /></div>
+                {deep && <FanPills row={row} />}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FanPills({ row }: { row: QuestionAudit["models"][number]["rows"][number] }) {
+  return (
+    <div className="mt-3 space-y-2 text-xs">
+      <p><span className="font-semibold text-navy">Searches. </span>{row.fan?.queries?.length ? row.fan.queries.join(" · ") : "None recorded"}</p>
+      <p className="break-all"><span className="font-semibold text-navy">Opened. </span>{row.fan?.read?.length ? row.fan.read.map(cleanUrl).join(" · ") : "None"}</p>
+      <p className="break-all"><span className="font-semibold text-navy">Cited. </span>{(row.fan?.cites?.length ? row.fan.cites.map((cite) => `${cite.role ?? "background"} ${cleanUrl(cite.url)}`) : (row.sources ?? []).map(cleanUrl)).join(" · ") || "None"}</p>
+      {row.judge && (
+        <p className="text-muted">Rank {row.judge.recommendationRank ?? "—"} · {polarityWord(row.judge.polarity)}{row.judge.differentiatorsPresent?.length ? ` · ${row.judge.differentiatorsPresent.join(", ")}` : ""}{row.judge.truthCardViolations?.length ? ` · Truth card: ${row.judge.truthCardViolations.join(", ")}` : " · Truth card clear"}{row.judge.rivalWinner ? ` · Winner: ${row.judge.rivalWinner}` : ""}</p>
       )}
     </div>
   );
@@ -495,11 +710,14 @@ function FlagBadge({ status }: { status: FlagId }) {
   return <span className={`inline-block px-2 py-1 text-xs font-semibold ${tone}`}>{FLAG_LABEL[status]}</span>;
 }
 
-function Kpi({ title, value, note }: { title: string; value: string; note: string }) {
+function Kpi({ title, value, fraction, note, tone }: { title: string; value: string; fraction: string; note: string; tone: "navy" | "blue" | "pine" | "danger" }) {
+  const bar = tone === "pine" ? "bg-pine" : tone === "blue" ? "bg-[#629CCD]" : tone === "danger" ? "bg-danger" : "bg-navy";
   return (
     <article className="border border-line bg-card p-4">
+      <div className={`mb-3 h-1 w-10 ${bar}`} />
       <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
       <p className="mt-2 font-serif text-3xl text-navy">{value}</p>
+      <p className="text-sm text-navy">{fraction}</p>
       <p className="mt-1 text-sm text-muted">{note}</p>
     </article>
   );
@@ -513,6 +731,52 @@ function ChartCard({ title, note, children }: { title: string; note: string; chi
       <div className="mt-3 h-56">{children}</div>
     </section>
   );
+}
+
+function HBars({ data, keys }: { data: Record<string, string | number>[]; keys: { key: string; fill: string }[] }) {
+  if (!data.length) return <p className="text-sm text-muted">Nothing to chart.</p>;
+  return (
+    <div style={{ height: Math.max(180, data.length * 42) }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 12, top: 8, bottom: 8 }}>
+          <CartesianGrid horizontal={false} stroke="#e1e5ea" />
+          <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={11} />
+          <YAxis type="category" dataKey="name" width={160} stroke="#6b7785" fontSize={11} />
+          <Tooltip cursor={{ fill: "#F2F5F9" }} />
+          <Legend />
+          {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={12} />)}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function Bucket({ title, note, n }: { title: string; note: string; n: number }) {
+  return (
+    <article className="border border-line p-3">
+      <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
+      <p className="mt-1 font-serif text-2xl text-navy">{n}</p>
+      <p className="mt-1 text-xs text-muted">{note}</p>
+    </article>
+  );
+}
+
+function jobWord(result: string) {
+  if (result === "win") return "Win";
+  if (result === "shared") return "Co-Recommended";
+  if (result === "partial") return "Partial";
+  if (result === "loss") return "Loss";
+  return "Not Asked";
+}
+
+function topQueries(queries: string[]) {
+  const map = new Map<string, number>();
+  for (const query of queries) {
+    const key = query.trim();
+    if (!key) continue;
+    map.set(key, (map.get(key) ?? 0) + 1);
+  }
+  return [...map.entries()].map(([query, n]) => ({ query, n })).sort((a, b) => b.n - a.n);
 }
 
 function Bars({ data, keys }: { data: Record<string, string | number>[]; keys: { key: string; fill: string }[] }) {
@@ -591,6 +855,64 @@ function verdictWord(verdict: Verdict) {
   return verdict;
 }
 
+function SiteReadiness() {
+  const [access, setAccess] = useState<Awaited<ReturnType<typeof probeAccess>> | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    let on = true;
+    probeAccess().then((res) => { if (on) setAccess(res); }).catch(() => { if (on) setNote("The live site check did not run."); });
+    return () => { on = false; };
+  }, []);
+  return (
+    <div className="mt-3 border border-line bg-paper p-3">
+      <div className="flex items-center gap-2">
+        <p className="text-sm font-semibold text-navy">Site technical readiness</p>
+        <GuideButton topic="siteaccess" label="How the site checks work" />
+      </div>
+      {note && <p className="mt-2 text-sm text-muted">{note}</p>}
+      {!access && !note && <p className="mt-2 text-sm text-muted">Checking jetsupport.com…</p>}
+      {access && (
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+          <Pill ok={access.llms} label="llms.txt" />
+          <Pill ok={access.sitemap} label="sitemap.xml" />
+          <Pill ok={access.robots} label="robots.txt" />
+          {access.bots.filter((bot) => bot.name !== "CCBot").map((bot) => (
+            <span key={bot.name} className="border border-line bg-card px-2 py-1">{bot.name}: {bot.state}</span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Pill({ ok, label }: { ok: boolean; label: string }) {
+  return <span className={`px-2 py-1 font-semibold ${ok ? "bg-[#e7f4ee] text-success" : "bg-[#fbeceb] text-danger"}`}>{label} {ok ? "live" : "missing"}</span>;
+}
+
+function VerifyButton({ url, needle }: { url: string; needle: string }) {
+  const [note, setNote] = useState("");
+  if (!url) return null;
+  return (
+    <div className="mt-3 text-sm">
+      <button
+        type="button"
+        className="border border-line px-3 py-1.5 text-sm font-semibold"
+        onClick={() => {
+          setNote("Checking…");
+          probePages({ data: { pages: [{ url, needle }] } }).then((res) => {
+            const hit = res.checks[0];
+            if (!hit) setNote("No check came back.");
+            else if (!hit.live) setNote(`The page did not answer (${hit.status}).`);
+            else setNote(hit.says ? "The live page already states that proof." : "The page is live, and the proof sentence is not on it yet.");
+          }).catch(() => setNote("The live check did not run."));
+        }}
+      >
+        Verify live page
+      </button>
+      {note && <p className="mt-2 text-muted">{note}</p>}
+    </div>
+  );
+}
 function ActionQueues({ report }: { report: Report }) {
   const hubKey = report.queues.hubs.flatMap((card) => card.questions.map((item) => item.question)).join("|");
   const [live, setLive] = useState<Record<string, string>>({});
@@ -631,6 +953,7 @@ function ActionQueues({ report }: { report: Report }) {
             <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
               {card.checklist.map((step) => <li key={step}>{step}</li>)}
             </ul>
+            <VerifyButton url={card.url} needle={card.questions[0]?.why ?? ""} />
             {card.compareUrl && !isRegulatoryUrl(card.compareUrl) && <PageDiff theirs={card.compareUrl} oursUrl={card.url} />}
           </article>
         ))}
@@ -646,9 +969,15 @@ function ActionQueues({ report }: { report: Report }) {
             <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
               {card.checklist.map((step) => <li key={step}>{step}</li>)}
             </ul>
+            <VerifyButton url={card.url} needle={card.proof} />
           </article>
         ))}
         {queues.hubs.length === 0 && <p className="text-sm text-muted">Every commercial gap already has a live page to update.</p>}
+      </QueueBlock>
+      <QueueBlock title="Trade press, brokers, and OEM counter-positioning" note="Outreach and positioning. Do not try to outrank an OEM fact sheet on the maker's own name.">
+        <OutreachList title="Trade press" rows={queues.trade} />
+        <OutreachList title="Brokers and valuation" rows={queues.brokers} />
+        <OutreachList title="OEM fact sheets" rows={queues.oems} />
       </QueueBlock>
       <section>
         <button type="button" className="text-left" onClick={() => setShowReg((value) => !value)}>
@@ -750,7 +1079,7 @@ function PageDiff({ theirs, oursUrl }: { theirs?: string; oursUrl?: string }) {
           }).catch(() => setNote("The page comparison did not run."));
         }}
       >
-        Compare with the external page
+        Compare with the winning page
       </button>
       {note && <p className="mt-2 text-muted">{note}</p>}
       {diff && (
@@ -765,15 +1094,14 @@ function PageDiff({ theirs, oursUrl }: { theirs?: string; oursUrl?: string }) {
 
 function SignalCard({ title, signal }: { title: string; signal: Signal }) {
   const rows = [
-    ["Words", String(signal.words)],
-    ["Answer in the first 100 words", signal.direct ? "Yes" : "No"],
-    ["Table", signal.table ? "Yes" : "No"],
-    ["List", signal.list ? "Yes" : "No"],
-    ["FAQ", signal.faq ? "Yes" : "No"],
-    ["Date", signal.dated ? "Yes" : "No"],
-    ["Schema", signal.schema ? "Yes" : "No"],
+    ["Word count", String(signal.words)],
+    ["Direct 100w answer", signal.direct ? "Yes" : "No"],
+    ["Comparison table", signal.table ? "Yes" : "No"],
+    ["Bullet list", signal.list ? "Yes" : "No"],
+    ["FAQ schema", signal.schema ? "Yes" : "No"],
+    ["Visible date", signal.dated ? "Yes" : "No"],
     ["Tip-to-Tail", signal.tip ? "Yes" : "No"],
-    ["Transfer in the opening", signal.transfer ? "Yes" : "No"],
+    ["Transferability", signal.transfer ? "Yes" : "No"],
   ];
   return (
     <div className="border border-line bg-card p-3">

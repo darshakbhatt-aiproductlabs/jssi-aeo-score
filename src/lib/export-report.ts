@@ -71,12 +71,12 @@ export async function downloadPpt(report: Report) {
   await ppt.writeFile({ fileName: `${fileName(report)}.pptx` });
 }
 
-export async function downloadShot(node: HTMLElement, report: Report) {
+export async function downloadShot(node: HTMLElement, report: Report, suffix?: string) {
   const { toPng } = await import("html-to-image");
   const data = await toPng(node, { backgroundColor: "#ffffff", pixelRatio: 2 });
   const link = document.createElement("a");
   link.href = data;
-  link.download = `${fileName(report)}.png`;
+  link.download = `${fileName(report)}${suffix ? `-${suffix}` : ""}.png`;
   link.click();
 }
 
@@ -85,7 +85,8 @@ function fileName(report: Report) {
 }
 
 function plain(report: Report) {
-  return [
+  const fan = report.fan;
+  return scrub([
     report.runName,
     `${report.unit} · ${report.engine}`,
     report.partial ? `Partial picture: ${report.done} of ${report.expected} answers.` : "",
@@ -115,6 +116,11 @@ function plain(report: Report) {
     "By question type",
     ...report.bands.map((b) => `${b.label}: ${b.firstPick}/${b.questions} first pick, ${b.shortlisted} shortlisted, ${b.cited} owned URL. ${b.what}`),
     "",
+    "Search fan-out",
+    fan
+      ? `Never found (retrieval) ${fan.retrieval}. Opened and dropped (synthesis) ${fan.synthesis}. Named without a link (memory) ${fan.memory}. Cited ${fan.cited}.`
+      : "Web search fan-out was not captured.",
+    "",
     "What to do next",
     ...report.actions.map((line, i) => `${i + 1}. ${line}`),
     "",
@@ -134,5 +140,9 @@ function plain(report: Report) {
     report.brief,
   ]
     .filter((line) => line !== "")
-    .join("\n");
+    .join("\n"));
+}
+
+function scrub(text: string) {
+  return text.replace(/`+/g, "").replace(/([?&])utm_[^=\s&]+=[^&\s)]+/gi, "").replace(/[?&](\s|$)/g, "$1");
 }

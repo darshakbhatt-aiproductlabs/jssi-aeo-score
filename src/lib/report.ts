@@ -3,10 +3,10 @@ import { peers } from "@/data/peers";
 import { brandAt, brandTest, brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
 import { pack } from "@/data/prompts";
-import { canonicalHub, deepestOwned, sourceKind, sourceLabel } from "@/lib/score";
+import { canonicalHub, cleanUrl, deepestOwned, sourceKind, sourceLabel } from "@/lib/score";
 import { analyzeRun, JUDGE_FALSE, type Intel } from "@/lib/intelligence";
-import { fanFrom, type Fan } from "@/lib/fan";
-import { isRegulatoryUrl } from "@/lib/judge";
+import { fanBoard, fanFrom, type Fan } from "@/lib/fan";
+import { isRegulatoryQuestion, isRegulatoryUrl } from "@/lib/judge";
 import { personaLabel } from "@/data/market";
 
 export type Standing = {
@@ -109,6 +109,7 @@ export type Report = {
     otherFirst: boolean;
     otherCited: boolean;
   }[];
+  fan: ReturnType<typeof fanBoard>;
 };
 
 export type FlagId = "top" | "co" | "diff" | "nolink" | "dropped" | "missed" | "error" | "listed" | "regulatory";
@@ -349,6 +350,7 @@ export function buildReport(input: Analysis, unitLabel: string): Report {
     flagged,
     queues,
     secondRead,
+    fan: fanBoard(run.rows.filter((row) => (row.turn ?? 1) === 1)),
   };
 }
 
@@ -739,7 +741,7 @@ function withRows(run: Analysis): Analysis {
 }
 
 function safeRow(row: AnswerRow): AnswerRow {
-  const sources = Array.isArray(row?.sources) ? row.sources.filter(Boolean) : [];
+  const sources = Array.isArray(row?.sources) ? row.sources.map((url) => cleanUrl(url)).filter(Boolean) : [];
   const named = Boolean(row?.named);
   const cited = Boolean(row?.cited);
   const judge = row?.judge
@@ -756,8 +758,8 @@ function safeRow(row: AnswerRow): AnswerRow {
         gap: row.fan.gap ?? "unknown",
         form: row.fan.form ?? "none",
         queries: row.fan.queries ?? [],
-        read: row.fan.read ?? [],
-        cites: (row.fan.cites ?? []).filter((cite) => cite?.url),
+        read: (row.fan.read ?? []).map((url) => cleanUrl(url)).filter(Boolean),
+        cites: (row.fan.cites ?? []).filter((cite) => cite?.url).map((cite) => ({ ...cite, url: cleanUrl(cite.url) })),
       }
     : undefined;
   return {
@@ -834,11 +836,12 @@ function isDroppedPass(row: AnswerRow) {
 }
 
 function isRegulatoryPass(row: AnswerRow) {
+  if (!isRegulatoryQuestion(row.text)) return false;
   if (row.named || row.cited || row.judge?.jssiMentioned) return false;
-  const urls = [...row.sources, ...(row.fan?.cites ?? []).map((cite) => cite.url), ...(row.fan?.read ?? [])].filter(Boolean);
+  const urls = [...(row.sources ?? []), ...(row.fan?.cites ?? []).map((cite) => cite.url), ...(row.fan?.read ?? [])].filter(Boolean);
   const commercial = urls.filter((url) => !isRegulatoryUrl(url));
   if (urls.some((url) => isRegulatoryUrl(url)) && commercial.length === 0) return true;
-  return /paper logbook still acceptable|under faa rules/i.test(row.text);
+  return /paper logbook|part\s*91|under faa rules/i.test(row.text);
 }
 
 function statusOf(passes: AnswerRow[]): FlagId {
@@ -847,10 +850,9 @@ function statusOf(passes: AnswerRow[]): FlagId {
   const named = passes.filter((row) => row.named || row.judge?.jssiMentioned).length;
   const cited = passes.filter((row) => row.cited).length;
   const majority = (count: number) => count * 2 >= n;
-  const citedUrls = passes.flatMap((row) => [...(row.sources ?? []), ...(row.fan?.cites ?? []).map((cite) => cite.url)]).filter(Boolean);
-  const onlyRegulatory = citedUrls.length > 0 && citedUrls.every((url) => isRegulatoryUrl(url));
   const anyViolation = passes.some((row) => (row.judge?.truthCardViolations?.length ?? 0) > 0);
-  if ((onlyRegulatory || (named === 0 && passes.some(isRegulatoryPass))) && !anyViolation) return "regulatory";
+  const regulatory = passes.filter(isRegulatoryPass).length;
+  if (!anyViolation && named === 0 && regulatory * 2 >= n) return "regulatory";
   const violations = anyViolation && passes.some((row) => (row.judge?.truthCardViolations?.length ?? 0) > 0 && (row.named || row.judge?.jssiMentioned));
   const wrongPitch = named > 0 && majority(passes.filter((row) => (row.named || row.judge?.jssiMentioned) && row.judge?.personaFitIssue).length);
   if (violations || wrongPitch) return "error";

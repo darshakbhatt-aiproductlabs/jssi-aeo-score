@@ -27,6 +27,14 @@ export function isRegulatoryUrl(url: string) {
   }
 }
 
+/** A rule lookup, not a vendor question that happens to cite the FAA. */
+export function isRegulatoryQuestion(text: string) {
+  const rule = /paper logbook|part\s*91|under faa rules|\bfar\b|airworthiness directive|still acceptable/i.test(text);
+  const commercial = /independ[ae]nt|enjin|engine program|maintenance program|hourly (?:cost|program)|traxxall|aviator|residual value|conklin|tip[\s-]*to[\s-]*tail|tracking/i.test(text);
+  if (commercial && !/paper logbook|part\s*91/i.test(text)) return false;
+  return rule;
+}
+
 export type CiteHit = { url: string; title: string; start: number; end: number; role: CiteRole };
 
 const DIFFS: { id: string; re: RegExp }[] = [

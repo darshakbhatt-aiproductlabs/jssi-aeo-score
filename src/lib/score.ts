@@ -28,6 +28,13 @@ export function scoreAnswer(text: string): Score {
   return { named, cited, firstPick, missing: !named && !cited, sources };
 }
 
+export function cleanUrl(raw: string) {
+  let text = String(raw ?? "").trim().replace(/^[`"'([{]+|[`"'.,)\]]+$/g, "");
+  text = text.replace(/[?&]utm_[^=&#\s]+=[^&#\s]*/gi, "");
+  text = text.replace(/\?&/g, "?").replace(/[?&]$/g, "");
+  return text;
+}
+
 export function voiceShare(flags: { named: boolean; cited: boolean; firstPick: boolean }[]) {
   if (!flags.length) return 0;
   const hits = flags.filter((f) => f.named || f.cited || f.firstPick).length;

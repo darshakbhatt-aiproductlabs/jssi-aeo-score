@@ -1,6 +1,7 @@
 import type { CiteRole } from "@/lib/judge";
 import { isRegulatoryUrl } from "@/lib/judge";
 import { hostOf, isOwned } from "@/lib/owned";
+import { cleanUrl } from "@/lib/score";
 
 export type Gap = "cited" | "synthesis" | "retrieval" | "memory" | "unknown";
 export type CiteForm = "inline" | "unlinked" | "none";
@@ -123,14 +124,14 @@ export function stabilityOf(rows: { promptId: string; text: string; pass?: numbe
 }
 
 function uniq(values: string[]) {
-  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+  return [...new Set(values.map((value) => cleanUrl(value)).filter(Boolean))];
 }
 
 function uniqCites(values: FanCite[]) {
   const seen = new Set<string>();
   const out: FanCite[] = [];
   for (const item of values) {
-    const url = item.url.trim();
+    const url = cleanUrl(item.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
     out.push({ ...item, url, title: (item.title ?? "").slice(0, 80) });

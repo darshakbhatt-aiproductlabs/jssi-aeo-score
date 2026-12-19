@@ -331,6 +331,44 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
       "Navy is your site, or the tallest host if yours is missing. Blue is the one other host to notice. Gray is the rest.",
     ],
   },
+  takeaway: {
+    title: "Key verdict",
+    body: [
+      "Two sentences. How often JSSI was named, linked, and recommended, which other name showed up most, and the highest-weight gap.",
+      "It is the board line. The tables under it are the evidence.",
+    ],
+  },
+  history: {
+    title: "Run history",
+    body: [
+      "Inside a report, history is only runs that asked the exact same question set. A different pack is a different measurement.",
+      "All Runs, above the report, is every saved Glance on this desk, across units.",
+      "Movement compares this run with the previous one of the same questions. Green is better. Red is worse. One run cannot show a trend.",
+    ],
+  },
+  matrix: {
+    title: "Response matrix",
+    body: [
+      "Each row is one API response, not one question. A 5-question run with two models and three repeats is 30 rows.",
+      "Status is the gap on that response: cited, read and dropped, never found, or named from memory.",
+      "Flags only keeps responses whose question failed the question-level score.",
+    ],
+  },
+  answers: {
+    title: "Answers",
+    body: [
+      "The prose is the model's answer, with the markdown cleaned up. Links drop the tracking query the API adds.",
+      "Searches ran, pages opened, and pages cited are the web-search record for that response. Older runs may not have it.",
+    ],
+  },
+  siteaccess: {
+    title: "Site readiness",
+    body: [
+      "llms.txt, sitemap.xml, and robots.txt are live checks on jetsupport.com. A missing file is a site task, not a question to rewrite.",
+      "GPTBot, OAI-SearchBot, Google-Extended, PerplexityBot, and ClaudeBot are named in robots.txt or they are not. Not named means the default rule applies. Blocked means that crawler is told to stay out.",
+      "Verify live page reads the target URL and checks whether the proof sentence is already on it.",
+    ],
+  },
   desk: {
     title: "Desk lock",
     body: [

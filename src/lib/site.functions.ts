@@ -184,7 +184,7 @@ const MEDIA = /\.(?:jpe?g|png|gif|webp|svg|avif|pdf|mp4|mov|zip|webm)(?:$|\?)/i;
 
 type PageKind = "core" | "page" | "news";
 
-const NEWS_PATH = /\/(?:news|press|blog|stories|story|article|articles|insights|media|releases?)(?:\/|$)|\/press-release|\/\d{4}\/\d{2}\//;
+const NEWS_PATH = /\/(?:news|press|blog|stories|story|article|articles|insights|media|releases?)(?:[/-]|$)|\/press-release|\/\d{4}\/\d{2}\//;
 const CORE_PATH = /program|hourly|parts|traxxall|aviator|conklin|capital/;
 
 function pageKind(url: string): PageKind {

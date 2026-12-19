@@ -2,7 +2,7 @@ import type { AnswerRow } from "@/lib/store";
 import { brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
 import { canonicalHub } from "@/lib/score";
-import { isRegulatoryUrl } from "@/lib/judge";
+import { isRegulatoryQuestion, isRegulatoryUrl } from "@/lib/judge";
 import { pack } from "@/data/prompts";
 
 /**
@@ -276,13 +276,13 @@ function claimsFromJudge(row: AnswerRow, job: JobId): Claim[] {
     });
   }
   if (!ev.jssiMentioned) {
-    if (!ev.rivalWinner && (ev.polarity === "neutral_listed" || ev.polarity === "excluded")) {
+    if (!ev.rivalWinner && isRegulatoryQuestion(row.text)) {
       out.push({
         question: row.text,
         sentence: "No commercial vendor was recommended.",
         job,
         verdict: "seated",
-        note: "This reads as a regulation or an operating fact. No vendor was expected, so JSSI not appearing is not a miss.",
+        note: "This is a regulatory rule check. JSSI not appearing is not a miss.",
       });
       return out;
     }
