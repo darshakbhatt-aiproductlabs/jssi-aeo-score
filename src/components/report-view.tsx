@@ -65,6 +65,34 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         </p>
       )}
 
+      <Panel title="What to do next" topic="actions" startOpen chart={<PlayChart report={report} />}>
+        <p className="text-sm leading-relaxed">
+          {site === "checking" && "Checking https://jetsupport.com/llms.txt."}
+          {site === "yes" && "llms.txt is on jetsupport.com. The model did not need to cite the file. It needs the file to list the page for each question below. llm.txt is not the file models look for."}
+          {site === "no" && "llms.txt is not on jetsupport.com, and llm.txt is not either. Models look for https://jetsupport.com/llms.txt. Publish it with one line per page below. The file does not answer the question. The page does."}
+        </p>
+        <div className="mt-4 space-y-4">
+          {report.plays.slice(0, mode === "executive" ? 3 : 8).map((play) => (
+            <article key={play.question} className="border border-line p-4">
+              <p className="text-xs font-semibold tracking-wide text-faint">{play.intent} · {play.weight}× · {play.yourRank ? `your source rank ${play.yourRank}` : "not a source"}</p>
+              <h3 className="mt-1 font-serif text-xl text-navy">{play.question}</h3>
+              <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
+              {play.ahead.length > 0 && (
+                <p className="mt-2 text-sm">
+                  Trumps you here: {play.ahead.map((seat) => `${seat.host} (source rank ${seat.rank}, ${seat.kind})`).join("; ")}.
+                </p>
+              )}
+              <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
+                {play.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </article>
+          ))}
+          {report.plays.length === 0 && <p className="text-sm text-muted">No question in this run needs a page. jetsupport.com was source rank 1 where it was the answer.</p>}
+        </div>
+      </Panel>
+
       <Panel
         title="Buyer jobs"
         topic="reading"
@@ -108,9 +136,11 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         </Panel>
       )}
 
+      {mode === "detailed" && (
+      <>
       <Panel title="Claims" topic="claims" chart={<ClaimChart report={report} />}>
         <div className="space-y-3">
-          {groupedClaims(report.intel.claims.filter((claim) => claim.verdict !== "exclusive")).slice(0, mode === "executive" ? 4 : 10).map((group) => (
+          {groupedClaims(report.intel.claims.filter((claim) => claim.verdict !== "exclusive")).slice(0, 10).map((group) => (
             <article key={group.question} className="border border-line p-4">
               <h3 className="font-semibold text-navy">{group.question}</h3>
               <ul className="mt-3 space-y-3">
@@ -160,7 +190,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
 
       <Panel title="What to publish" topic="publish" chart={<PublishChart report={report} />}>
         <ol className="list-decimal space-y-3 pl-5 text-sm">
-          {report.intel.publishes.slice(0, mode === "executive" ? 3 : 6).map((item) => (
+          {report.intel.publishes.slice(0, 6).map((item) => (
             <li key={`${item.question}-${item.work}`}>
               <span className="font-semibold text-navy">{item.work}.</span> {item.because}
               <span className="mt-1 block text-muted">{item.question}</span>
@@ -170,6 +200,8 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           {report.intel.publishes.length === 0 && <li className="list-none text-muted">Nothing in these answers needs a new page.</li>}
         </ol>
       </Panel>
+      </>
+      )}
 
       <Panel title="Scoreboard" topic="scoreboard" chart={<ScoreChart report={report} />}>
         <p className="font-serif text-2xl text-navy">{report.narrative}</p>
@@ -186,9 +218,10 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
         <FanDetail run={run} limit={mode === "executive" ? 4 : 12} />
       </Panel>
 
+      {mode === "detailed" && (
       <Panel title="Mention math" topic="mention" chart={<RankChart report={report} />}>
         <ol className="space-y-2 text-sm">
-          {report.standings.slice(0, mode === "executive" ? 4 : 8).map((row, i) => (
+          {report.standings.slice(0, 8).map((row, i) => (
             <li key={row.name} className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-2">
               <span>
                 {i + 1}. {row.name} {row.you && <span className="text-link">you</span>}
@@ -200,6 +233,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           ))}
         </ol>
       </Panel>
+      )}
 
       {mode === "detailed" && (
         <Panel title="By question type" topic="intents" chart={<IntentChart report={report} />}>
@@ -231,34 +265,6 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
           </div>
         </Panel>
       )}
-
-      <Panel title="What to do next" topic="actions" chart={<PlayChart report={report} />}>
-        <p className="text-sm leading-relaxed">
-          {site === "checking" && "Checking https://jetsupport.com/llms.txt."}
-          {site === "yes" && "llms.txt is on jetsupport.com. The model did not need to cite the file. It needs the file to list the page for each question below. llm.txt is not the file models look for."}
-          {site === "no" && "llms.txt is not on jetsupport.com, and llm.txt is not either. Models look for https://jetsupport.com/llms.txt. Publish it with one line per page below. The file does not answer the question. The page does."}
-        </p>
-        <div className="mt-4 space-y-4">
-          {report.plays.slice(0, mode === "executive" ? 3 : 8).map((play) => (
-            <article key={play.question} className="border border-line p-4">
-              <p className="text-xs font-semibold tracking-wide text-faint">{play.intent} · {play.weight}× · {play.yourRank ? `your source rank ${play.yourRank}` : "not a source"}</p>
-              <h3 className="mt-1 font-serif text-xl text-navy">{play.question}</h3>
-              <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
-              {play.ahead.length > 0 && (
-                <p className="mt-2 text-sm">
-                  Trumps you here: {play.ahead.map((seat) => `${seat.host} (source rank ${seat.rank}, ${seat.kind})`).join("; ")}.
-                </p>
-              )}
-              <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
-                {play.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            </article>
-          ))}
-          {report.plays.length === 0 && <p className="text-sm text-muted">No question in this run needs a page. jetsupport.com was source rank 1 where it was the answer.</p>}
-        </div>
-      </Panel>
 
       <Panel title="Where the sources came from" topic="sources" chart={<><SourceChart report={report} /><QuestionChart report={report} /></>}>
         <p className="text-sm leading-relaxed text-muted">
@@ -366,8 +372,8 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
 
 const tip = { border: "1px solid #E1E5EA", borderRadius: 0, boxShadow: "none", fontSize: 12, color: "#162852" };
 
-function Panel({ title, topic, chart, children }: { title: string; topic: GuideTopic; chart?: ReactNode; children?: ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Panel({ title, topic, chart, children, startOpen = false }: { title: string; topic: GuideTopic; chart?: ReactNode; children?: ReactNode; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   return (
     <section className="border border-line bg-card p-5">
       <div className="flex items-start justify-between gap-3">

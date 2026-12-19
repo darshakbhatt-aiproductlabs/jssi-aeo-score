@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { productById, scopeOf } from "@/data/bus";
 import { confirmDesk } from "@/lib/desk.functions";
+import { gapWord } from "@/lib/fan";
 import { sourceKind } from "@/lib/score";
 import { GuideButton } from "@/components/guide";
 import { ReportView } from "@/components/report-view";
@@ -23,7 +24,7 @@ function ResultsPage() {
   const deleteRun = useApp((s) => s.deleteRun);
   const record = useApp((s) => s.record);
   const active = runs.find((r) => r.id === openRunId) ?? runs[0] ?? null;
-  const [tab, setTab] = useState<Tab>("matrix");
+  const [tab, setTab] = useState<Tab>("executive");
   const [password, setPassword] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -36,7 +37,7 @@ function ResultsPage() {
         <GuideButton topic="results" label="How to read a result" />
       </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">
-        Each Glance is a row. Open it for the matrix, the answers, the domains, an executive brief, and a question-by-question report.
+        Each Glance is a row. It opens on the work: the questions to publish, then the score. Matrix, answers, and sources are the raw record.
       </p>
 
       {runs.length === 0 ? (
@@ -157,11 +158,11 @@ function Progress({ run }: { run: Analysis }) {
 function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: Tab) => void }) {
   const sources = run.rows.flatMap((r) => r.sources.map((url) => ({ url, prompt: r.text })));
   const tabs: { id: Tab; label: string }[] = [
+    { id: "executive", label: "Executive" },
+    { id: "detailed", label: "Detailed" },
     { id: "matrix", label: "Matrix" },
     { id: "answers", label: "Answers" },
     { id: "sources", label: "Sources" },
-    { id: "executive", label: "Executive" },
-    { id: "detailed", label: "Detailed" },
   ];
 
   return (
@@ -185,6 +186,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
             <thead className="text-xs tracking-wide text-faint">
               <tr>
                 <th className="px-4 py-3 font-semibold">Prompt</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Cited</th>
                 <th className="px-4 py-3 font-semibold">Named</th>
                 <th className="px-4 py-3 font-semibold">First pick</th>
@@ -198,6 +200,7 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
                     {r.text}
                     {r.asr && <span className="ml-2 text-xs text-brass">ASR</span>}
                   </td>
+                  <td className="px-4 py-3">{r.fan ? gapWord(r.fan.gap) : r.missing ? "Missing" : r.cited ? "Cited" : r.named ? "Named" : "—"}</td>
                   <td className="px-4 py-3">{mark(r.cited)}</td>
                   <td className="px-4 py-3">{mark(r.named)}</td>
                   <td className="px-4 py-3">{mark(r.firstPick)}</td>
@@ -213,8 +216,14 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
         <div className="mt-4 space-y-3">
           {run.rows.map((r) => (
             <article key={`${r.promptId}-${r.read ?? "primary"}`} className="rounded-2xl border border-line bg-card p-5">
-              <p className="text-xs font-semibold tracking-wide text-faint">{r.intent} · {r.engine}</p>
+              <p className="text-xs font-semibold tracking-wide text-faint">
+                {r.intent} · {r.engine}
+                {r.fan ? ` · ${gapWord(r.fan.gap)}` : ""}
+              </p>
               <h3 className="mt-1 font-medium">{r.text}</h3>
+              {r.fan && r.fan.queries.length > 0 && (
+                <p className="mt-2 text-sm text-muted">Searches it ran: {r.fan.queries.join(" · ")}</p>
+              )}
               <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap">{r.answer}</p>
             </article>
           ))}
