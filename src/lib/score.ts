@@ -34,19 +34,67 @@ export function voiceShare(flags: { named: boolean; cited: boolean; firstPick: b
   return Math.round((hits / flags.length) * 100);
 }
 
-export function sourceLabel(url: string): "Owned" | "Competitor" | "Trade Press" | "FAA / Regulatory" | "Other" {
+export type SourceLabel = "Owned" | "FAA / Regulatory" | "Trade Press" | "Broker / Valuation" | "OEM / Competitor" | "Other";
+
+const TRADE_HOSTS = ["ainonline.com", "avbuyer.com", "aviationweek.com", "aviationpros.com", "twinandturbine.com", "bjtonline.com", "flyingmag.com", "what2fly.com", "businessjet.com"];
+const BROKER_HOSTS = ["guardianjet.com", "colibriaircraft.com", "vref.com", "jetnet.com", "aircraftcostcalculator.com", "amstatcorp.com", "cirium.com", "controller.com"];
+const OEM_HOSTS = ["geaerospace.com", "rolls-royce.com", "honeywell.com", "rtx.com", "txtav.com", "bombardier.com", "dassaultfalcon.com", "embraer.com", "gulfstream.com", "pilatus-aircraft.com", "campsystems.com", "veryon.com", "eap.aero", "standardaero.com", "duncanaviation.aero", "partsbase.com", "ilsmart.com", "willislease.com", "wlfc.global", "bluetail.com", "betterplane.com"];
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
+function hostIn(url: string, domains: string[]) {
+  const host = hostOf(url);
+  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`) || host.includes(domain.split(".")[0]));
+}
+
+export function sourceLabel(url: string): SourceLabel {
   if (isOwned(url)) return "Owned";
   if (isRegulatoryUrl(url)) return "FAA / Regulatory";
-  if (/ainonline|businessjet|aviationweek|flyingmag|bjtonline/i.test(url)) return "Trade Press";
-  if (/geaerospace|rolls-royce|honeywell|rtx\.com|txtav|bombardier|dassault|gulfstream|embraer|campsystems|veryon|jetnet|standardaero|eap\.aero|avbuyer|what2fly|guardianjet|aircraftcostcalculator|partsbase|ilsmart|willislease|wlfc\.global|bluetail|betterplane/i.test(url)) return "Competitor";
+  if (hostIn(url, TRADE_HOSTS) || /businessjet/i.test(hostOf(url))) return "Trade Press";
+  if (hostIn(url, BROKER_HOSTS)) return "Broker / Valuation";
+  if (hostIn(url, OEM_HOSTS) || /honeywell|pilatus|willislease/i.test(hostOf(url))) return "OEM / Competitor";
   return "Other";
 }
-export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Other" {
+
+export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Broker" | "Other" {
   const label = sourceLabel(url);
   if (label === "Owned") return "Owned";
   if (label === "Trade Press") return "Trade";
-  if (label === "Competitor") return "Rival";
+  if (label === "OEM / Competitor") return "Rival";
+  if (label === "Broker / Valuation") return "Broker";
   return "Other";
+}
+
+export function deepestOwned(urls: string[]) {
+  const owned = urls.filter((url) => isOwned(url));
+  if (!owned.length) return null;
+  return [...owned].sort((a, b) => pathDepth(b) - pathDepth(a))[0];
+}
+
+function pathDepth(url: string) {
+  try {
+    return new URL(url).pathname.split("/").filter(Boolean).length;
+  } catch {
+    return 0;
+  }
+}
+
+export function canonicalHub(bu: string, intent: string, product?: string) {
+  if (bu === "parts") return { title: "PartsHub Inventory, AOG & Engine Leasing Hub", url: "https://jetsupport.com/parts-and-leasing/", proof: "parts availability / 8130-3" };
+  if (bu === "mts" && product === "aviator") return { title: "AviatorMX Owner-Operator Tracking Hub", url: "https://aviatormx.com/", proof: "owner-operator records, not a flight-department suite" };
+  if (bu === "mts") return { title: "Traxxall Fleet Maintenance Tracking Hub", url: "https://traxxall.com/", proof: "fleet tracking and the records that move at sale" };
+  if (bu === "capital") return { title: "JSSI Aviation Capital Financing Hub", url: "https://jetsupport.com/aviation-capital/", proof: "asset-based underwriting" };
+  if (bu === "conklin") return { title: "Conklin Operating Cost & Residual Value Hub", url: "https://conklindd.com/", proof: "operating cost and residual value" };
+  if (intent === "Compare" || intent === "Best of") {
+    return { title: "OEM vs. Independent Maintenance Program Comparison Hub", url: "https://jetsupport.com/maintenance-programs/oem-vs-independent/", proof: "independent, Tip-to-Tail, perpetual engine transfer" };
+  }
+  return { title: "Hourly Cost Maintenance & Transferability Hub", url: "https://jetsupport.com/maintenance-programs/", proof: "independent, Tip-to-Tail, perpetual engine transfer" };
 }
 
 export function briefFor(
@@ -78,7 +126,7 @@ export function briefFor(
     .map((r) => ({
       question: r.text,
       gap: r.missing ? "Not named" : "Named, but no jetsupport.com URL",
-      page: `https://jetsupport.com/answers/${slug(r.text)}`,
+      page: canonicalHub(scope === "advisory" ? "hcm" : scope, "Compare").url,
     }));
   return {
     named,
@@ -91,7 +139,7 @@ export function briefFor(
     actions,
     next:
       scope === "all"
-        ? "Treat each gap as one page on jetsupport.com. Do not write a company brochure. Write the answer to that question."
+        ? "Treat each gap as one canonical page for that business unit. Do not invent a separate URL for every question."
         : scope === "hcm"
           ? "Publish plain comparison pages against OnPoint, CorporateCare, MSP, ESP and ProAdvantage, plus a transfer-at-resale explainer."
           : scope === "parts"
@@ -104,13 +152,4 @@ export function briefFor(
                   ? "Answer the hourly-cost and residual-value questions Conklin already owns, with the aircraft named."
                   : "Advisory is retired. Do not publish new advisory pages from this score.",
   };
-}
-
-function slug(text: string) {
-  const s = text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 56);
-  return s || "question";
 }

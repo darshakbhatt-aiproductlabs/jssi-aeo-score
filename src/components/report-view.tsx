@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { buildReport, FLAG_LABEL, type FlagId, type QuestionAudit, type Report, responseLine, responseMath } from "@/lib/report";
+import { buildReport, FLAG_LABEL, type FlagId, type QuestionAudit, type Report, type WorkQueues, responseLine, responseMath } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
 import { comparePages, matchPages } from "@/lib/site.functions";
 import { sourceLabel } from "@/lib/score";
@@ -79,36 +79,7 @@ function Executive({ report, copied, onCopy }: { report: Report; copied: boolean
 
       <section>
         <h2 className="font-serif text-2xl text-navy">What to fix first</h2>
-        <div className="mt-3 space-y-4">
-          {report.plays.length === 0 && <p className="text-sm text-muted">Nothing in this run is flagged.</p>}
-          {report.plays.map((play) => {
-            const audit = report.audits.find((item) => item.question === play.question);
-            const commercial = (audit?.sources ?? []).filter((source) => source.label !== "FAA / Regulatory");
-            const regulatory = (audit?.sources ?? []).filter((source) => source.label === "FAA / Regulatory");
-            return (
-              <article key={play.question} className="border border-line bg-card p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {audit && <FlagBadge status={audit.status} />}
-                  <span className="text-xs text-faint">{play.intent} · {play.weight}×</span>
-                </div>
-                <h3 className="mt-2 font-serif text-xl text-navy">{play.question}</h3>
-                <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
-                {play.steps.length > 0 && (
-                  <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
-                    {play.steps.map((step) => <li key={step}>{step}</li>)}
-                  </ul>
-                )}
-                {commercial.length > 0 && (
-                  <p className="mt-3 text-sm break-all">Sources cited instead: {commercial.map((source) => `${source.label} · ${source.url}`).join("; ")}</p>
-                )}
-                {regulatory.length > 0 && (
-                  <p className="mt-2 text-sm text-muted">FAA / Regulatory pages were cited. They are not competitors to outrank.</p>
-                )}
-                <PageDiff theirs={commercial[0]?.url} question={play.question} fallback={play.url} />
-              </article>
-            );
-          })}
-        </div>
+        <ActionQueues report={report} />
       </section>
 
       <section className="border border-line bg-card p-4">
@@ -427,6 +398,7 @@ function domainWord(kind: string) {
   if (kind === "Owned") return "Owned";
   if (kind === "Rival") return "Competitor";
   if (kind === "Trade") return "Trade press";
+  if (kind === "Broker") return "Broker / valuation";
   return kind;
 }
 
@@ -440,73 +412,162 @@ function verdictWord(verdict: Verdict) {
   return verdict;
 }
 
-function PageDiff({ theirs, question, fallback }: { theirs?: string; question: string; fallback: string }) {
-  const [ours, setOurs] = useState("");
-  const [matched, setMatched] = useState<"pending" | "yes" | "no">("pending");
-  const [note, setNote] = useState("");
-  const [diff, setDiff] = useState<{ theirs: Signal | null; ours: Signal | null } | null>(null);
+function ActionQueues({ report }: { report: Report }) {
+  const hubKey = report.queues.hubs.flatMap((card) => card.questions.map((item) => item.question)).join("|");
+  const [live, setLive] = useState<Record<string, string>>({});
   useEffect(() => {
-    let live = true;
-    matchPages({ data: { questions: [question] } }).then((res) => {
-      if (!live) return;
-      const hit = res.matches[0];
-      if (hit?.url) {
-        setOurs(hit.url);
-        setMatched("yes");
-      } else {
-        setOurs("");
-        setMatched("no");
-      }
-      if (hit) setNote(hit.label);
-    }).catch(() => {
-      if (!live) return;
-      setMatched("no");
-      setNote("Create new page");
-    });
+    const questions = hubKey ? hubKey.split("|") : [];
+    if (!questions.length) return;
+    let on = true;
+    const chunks: string[][] = [];
+    for (let i = 0; i < questions.length; i += 12) chunks.push(questions.slice(i, i + 12));
+    Promise.all(chunks.map((batch) => matchPages({ data: { questions: batch } })))
+      .then((parts) => {
+        if (!on) return;
+        const next: Record<string, string> = {};
+        for (const part of parts) for (const match of part.matches) if (match.url) next[match.question] = match.url;
+        setLive(next);
+      })
+      .catch(() => undefined);
     return () => {
-      live = false;
+      on = false;
     };
-  }, [question]);
+  }, [hubKey]);
+  const queues = applyLiveMatches(report.queues, live);
+  const empty = queues.update.length + queues.hubs.length + queues.trade.length + queues.brokers.length + queues.oems.length === 0;
   return (
-    <div className="mt-3 text-sm">
-      <p className="text-muted">{matched === "pending" ? "Matching a page on the sitemap." : note || (matched === "yes" ? "Update existing page" : "Create new page")}</p>
-      {matched === "yes" && ours && <p className="mt-1 break-all text-link">{ours}</p>}
-      {matched === "no" && <UrlLine url={fallback} />}
-      {theirs && !isRegulatoryUrl(theirs) && (
-        <button
-          type="button"
-          className="mt-2 border border-navy px-3 py-1.5 text-sm font-semibold text-navy"
-          onClick={() => {
-            setDiff(null);
-            comparePages({ data: ours ? { theirs, ours } : { theirs } }).then((res) => {
-              if (!res.ok) setNote(res.error);
-              else {
-                setDiff({ theirs: res.theirs, ours: res.ours });
-                if (res.note) setNote(res.note);
-              }
-            }).catch(() => setNote("The page comparison did not run."));
-          }}
-        >
-          Compare with the winning page
-        </button>
-      )}
-      {diff && (
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {diff.theirs ? <SignalCard title="Winning page" signal={diff.theirs} /> : <p className="border border-line p-3">{note}</p>}
-          {diff.ours ? <SignalCard title="Your page" signal={diff.ours} /> : <p className="border border-line p-3">{note}</p>}
-        </div>
+    <div className="mt-3 space-y-6">
+      {empty && <p className="text-sm text-muted">Nothing in this run is flagged. Regulatory answers stay in the question list and are not a page to write.</p>}
+      <QueueBlock title="Existing JSSI pages to update" note="Highest priority. One card per live URL, not one card per question.">
+        {queues.update.map((card) => (
+          <article key={card.url} className="border border-line bg-card p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="bg-pine px-2 py-1 text-xs font-semibold text-pine-ink">{card.badge}</span>
+              <span className="text-xs text-faint">{card.questions.length} question{card.questions.length === 1 ? "" : "s"}</span>
+            </div>
+            <p className="mt-2 break-all text-sm text-link">{card.url}</p>
+            <ul className="mt-3 space-y-2">
+              {card.questions.map((item) => (
+                <li key={item.promptId} className="text-sm">
+                  <FlagBadge status={item.status} />
+                  <span className="ml-2 text-xs text-faint">{item.weight}×</span>
+                  <p className="mt-1 text-navy">{item.question}</p>
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+              {card.checklist.map((step) => <li key={step}>{step}</li>)}
+            </ul>
+            {card.compareUrl && <PageDiff theirs={card.compareUrl} oursUrl={card.url} />}
+          </article>
+        ))}
+        {queues.update.length === 0 && <p className="text-sm text-muted">No flagged question maps to a page that is already live.</p>}
+      </QueueBlock>
+      <QueueBlock title="New canonical hubs" note="Related questions share one page. There is no separate URL per question.">
+        {queues.hubs.map((card) => (
+          <article key={card.url} className="border border-line bg-card p-4">
+            <h3 className="font-serif text-xl text-navy">{card.title}</h3>
+            <p className="mt-1 break-all text-sm text-link">{card.url}</p>
+            <p className="mt-2 text-sm">Proof this hub has to state: {card.proof}.</p>
+            <ul className="mt-3 space-y-2">
+              {card.questions.map((item) => (
+                <li key={item.promptId} className="text-sm">
+                  <FlagBadge status={item.status} />
+                  <span className="ml-2 text-xs text-faint">{item.weight}×</span>
+                  <p className="mt-1 text-navy">{item.question}</p>
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+              {card.checklist.map((step) => <li key={step}>{step}</li>)}
+            </ul>
+          </article>
+        ))}
+        {queues.hubs.length === 0 && <p className="text-sm text-muted">Every flagged question already has a live page to update.</p>}
+      </QueueBlock>
+      <QueueBlock title="Third-party articles and brokers" note="Exact URLs the answers cited. These are outreach, not pages to outrank when they are a regulator or an OEM fact sheet.">
+        <OutreachList title="Trade press and editorial" rows={queues.trade} />
+        <OutreachList title="Brokers and valuation" rows={queues.brokers} />
+        <OutreachList title="OEM fact sheets" rows={queues.oems} />
+      </QueueBlock>
+    </div>
+  );
+}
+
+function applyLiveMatches(queues: WorkQueues, live: Record<string, string>): WorkQueues {
+  if (!Object.keys(live).length) return queues;
+  const update = queues.update.map((card) => ({ ...card, questions: [...card.questions] }));
+  const hubs = queues.hubs.map((card) => ({ ...card, questions: card.questions.filter((item) => !live[item.question]) }));
+  for (const card of queues.hubs) {
+    for (const item of card.questions) {
+      const url = live[item.question];
+      if (!url) continue;
+      const found = update.find((page) => page.url === url);
+      if (found) found.questions.push(item);
+      else update.push({ url, badge: "Matched Live Page", questions: [item], checklist: card.checklist, compareUrl: null });
+    }
+  }
+  return { ...queues, update, hubs: hubs.filter((card) => card.questions.length > 0) };
+}
+
+function QueueBlock({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="font-serif text-xl text-navy">{title}</h3>
+      <p className="mt-1 text-sm text-muted">{note}</p>
+      <div className="mt-3 space-y-3">{children}</div>
+    </section>
+  );
+}
+
+function OutreachList({ title, rows }: { title: string; rows: WorkQueues["trade"] }) {
+  return (
+    <div>
+      <p className="text-sm font-semibold text-navy">{title}</p>
+      {rows.length === 0 ? <p className="mt-1 text-sm text-muted">None in this run.</p> : (
+        <ul className="mt-2 space-y-2">
+          {rows.map((row) => (
+            <li key={row.url} className="text-sm">
+              <p className="break-all text-link">{row.url}</p>
+              <p className="text-muted">Cited on {row.questions} question{row.questions === 1 ? "" : "s"}. {row.note}</p>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
-function UrlLine({ url }: { url: string }) {
-  const proposed = url.includes("/answers/");
+function PageDiff({ theirs, oursUrl }: { theirs?: string; oursUrl?: string }) {
+  const [note, setNote] = useState("");
+  const [diff, setDiff] = useState<{ theirs: Signal | null; ours: Signal | null } | null>(null);
+  if (!theirs || isRegulatoryUrl(theirs)) return null;
   return (
-    <span className="mt-1 block break-all text-link">
-      {proposed && <span className="font-semibold text-navy">Proposed new URL </span>}
-      {url}
-    </span>
+    <div className="mt-3 text-sm">
+      <button
+        type="button"
+        className="border border-navy px-3 py-1.5 text-sm font-semibold text-navy"
+        onClick={() => {
+          setDiff(null);
+          comparePages({ data: oursUrl ? { theirs, ours: oursUrl } : { theirs } }).then((res) => {
+            if (!res.ok) setNote(res.error);
+            else {
+              setDiff({ theirs: res.theirs, ours: res.ours });
+              if (res.note) setNote(res.note);
+            }
+          }).catch(() => setNote("The page comparison did not run."));
+        }}
+      >
+        Compare with the external page
+      </button>
+      {note && <p className="mt-2 text-muted">{note}</p>}
+      {diff && (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {diff.theirs ? <SignalCard title="External page" signal={diff.theirs} /> : <p className="border border-line p-3">{note}</p>}
+          {diff.ours ? <SignalCard title="Your page" signal={diff.ours} /> : <p className="border border-line p-3">No live JSSI page was compared.</p>}
+        </div>
+      )}
+    </div>
   );
 }
 

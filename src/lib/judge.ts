@@ -16,12 +16,12 @@ export type Evaluation = {
   rivalWinner: string | null;
 };
 
-const REGULATORY_HOST = /(^|\.)faa\.gov$|(^|\.)ecfr\.gov$|(^|\.)govinfo\.gov$|(^|\.)law\.cornell\.edu$/;
+const REGULATORY_HOSTS = ["faasafety.gov", "faa.gov", "ecfr.gov", "govinfo.gov", "law.cornell.edu", "ntsb.gov", "dot.gov", "transportation.gov", "regulations.gov", "nbaa.org", "aopa.org"];
 
 export function isRegulatoryUrl(url: string) {
   try {
     const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
-    return REGULATORY_HOST.test(host);
+    return REGULATORY_HOSTS.some((item) => host === item || host.endsWith(`.${item}`));
   } catch {
     return false;
   }

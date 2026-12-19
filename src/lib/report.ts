@@ -2,11 +2,11 @@ import type { Analysis, AnswerRow } from "@/lib/store";
 import { peers } from "@/data/peers";
 import { brandAt, brandTest, brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
-import { sourceKind } from "@/lib/score";
-import { analyzeRun, type Intel } from "@/lib/intelligence";
+import { pack } from "@/data/prompts";
+import { canonicalHub, deepestOwned, sourceKind, sourceLabel } from "@/lib/score";
+import { analyzeRun, JUDGE_FALSE, type Intel } from "@/lib/intelligence";
 import { fanFrom, type Fan } from "@/lib/fan";
 import { isRegulatoryUrl } from "@/lib/judge";
-import { sourceLabel } from "@/lib/score";
 import { personaLabel } from "@/data/market";
 
 export type Standing = {
@@ -91,6 +91,7 @@ export type Report = {
   modelCount: number;
   consistency: number | null;
   flagged: number;
+  queues: WorkQueues;
   secondRead: {
     question: string;
     same: boolean;
@@ -111,6 +112,46 @@ export type Report = {
 };
 
 export type FlagId = "top" | "co" | "diff" | "nolink" | "dropped" | "missed" | "error" | "listed" | "regulatory";
+
+export type WorkQuestion = {
+  promptId: string;
+  question: string;
+  intent: string;
+  weight: number;
+  status: FlagId;
+  why: string;
+};
+
+export type UpdateCard = {
+  url: string;
+  badge: "AI Read & Dropped" | "Matched Live Page";
+  questions: WorkQuestion[];
+  checklist: string[];
+  compareUrl: string | null;
+};
+
+export type HubCard = {
+  url: string;
+  title: string;
+  proof: string;
+  questions: WorkQuestion[];
+  checklist: string[];
+};
+
+export type OutreachCard = {
+  url: string;
+  host: string;
+  questions: number;
+  note: string;
+};
+
+export type WorkQueues = {
+  update: UpdateCard[];
+  hubs: HubCard[];
+  trade: OutreachCard[];
+  brokers: OutreachCard[];
+  oems: OutreachCard[];
+};
 
 export type AuditModel = {
   name: string;
@@ -140,6 +181,9 @@ export type QuestionAudit = {
   models: AuditModel[];
   sources: { url: string; host: string; label: string }[];
   proposedUrl: string;
+  targetKind: "read" | "hub" | "none";
+  targetTitle: string;
+  targetProof: string;
 };
 
 export function responseMath(run: { rows: AnswerRow[]; expected?: number }) {
@@ -192,7 +236,7 @@ export const FLAG_LABEL: Record<FlagId, string> = {
   missed: "Flag — Missed",
   error: "Flag — Fact Error / Wrong Pitch",
   listed: "Noted — Listed",
-  regulatory: "Noted — Regulatory",
+  regulatory: "Informational — Regulatory / FAA",
 };
 
 export function buildAudits(run: Analysis): QuestionAudit[] {
@@ -258,16 +302,12 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
       note: d.kind === "Rival" ? "A competitor page was cited instead of a JSSI page." : "A trade article was cited. A dated JSSI page in the same wording is the page to publish.",
     }));
   const intel = analyzeRun(rows, run.rivals);
-  const plays = audits
-    .filter((item) => item.severity > 0)
-    .sort((a, b) => b.weight * b.severity - a.weight * a.severity || b.weight - a.weight)
-    .map(auditToPlay);
-  const actions = plays.length
-    ? plays.slice(0, 6).map((play) => `${play.question} — ${play.reason}`)
-    : ["Nothing in this run needs a page. Re-run the same questions after the next publish."];
+  const queues = buildQueues(audits, unitLabel);
+  const plays = playsFrom(queues);
+  const actions = actionLines(queues);
   const narrative = narrate(you, best, bands, n);
   const secondRead = second.map((row) => comparePair(row, rows.find((item) => item.promptId === row.promptId), run.model || "Model 1"));
-  const brief = briefText({ run, unitLabel, n, first, named, cited, flagged, jobsHeld: intel.jobsHeld, jobsOpen: intel.jobs.filter((job) => job.result !== "empty").length, plays, secondRead, math, consistency });
+  const brief = briefText({ run, unitLabel, n, first, named, cited, flagged, jobsHeld: intel.jobsHeld, jobsOpen: intel.jobs.filter((job) => job.result !== "empty").length, queues, secondRead, math, consistency });
 
   return {
     runName: run.name || "Glance",
@@ -302,6 +342,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
     modelCount: math.models,
     consistency,
     flagged,
+    queues,
     secondRead,
   };
 }
@@ -440,7 +481,7 @@ function bandAdvice(label: string, n: number, first: number, named: number, cite
 function lossOf(row: AnswerRow, q: { buyer: string; mentioned: string[] } | undefined): Loss | null {
   const held = row.firstPick && row.cited;
   if (held) return null;
-  const url = `https://jetsupport.com/answers/${slug(row.text)}`;
+  const url = hubFor(row.promptId, row.intent).url;
   if (row.missing && row.asr) {
     return { text: row.text, intent: row.intent, weight: row.weight, asr: true, kind: "Page", url, reason: "Spoken typo, and JSSI is absent. People ask it this way out loud. The clean page has to match the messy wording too." };
   }
@@ -511,7 +552,7 @@ function buildPlays(rows: AnswerRow[], claims: Intel["claims"]): Play[] {
       sources,
       yourRank,
       ahead: ahead.map((seat) => ({ host: seat.host, kind: seat.kind, url: seat.url, rank: seat.rank })),
-      url: `https://jetsupport.com/answers/${slug(row.text)}`,
+      url: hubFor(row.promptId, row.intent).url,
       needle: mustSay(row).slice(0, 90),
     });
   }
@@ -635,20 +676,31 @@ function briefText(input: {
   flagged: number;
   jobsHeld: number;
   jobsOpen: number;
-  plays: Play[];
+  queues: WorkQueues;
   secondRead: Report["secondRead"];
   math: ReturnType<typeof responseMath>;
   consistency: number | null;
 }) {
-  const pages = input.plays.slice(0, 4);
+  const update = input.queues.update.map((card, index) => `${index + 1}. Update ${card.url} (${card.badge})\n   ${card.questions.map((item) => item.question).join(" · ")}`);
+  const hubs = input.queues.hubs.map((card, index) => `${index + 1}. ${card.title}\n   ${card.url}\n   ${card.questions.map((item) => item.question).join(" · ")}\n   Proof: ${card.proof}`);
+  const trade = input.queues.trade.map((card) => `- ${card.url} · ${card.questions} question${card.questions === 1 ? "" : "s"}. ${card.note}`);
+  const brokers = input.queues.brokers.map((card) => `- ${card.url} · ${card.questions} question${card.questions === 1 ? "" : "s"}. ${card.note}`);
+  const oems = input.queues.oems.map((card) => `- ${card.url} · ${card.questions} question${card.questions === 1 ? "" : "s"}. ${card.note}`);
   const split = input.secondRead.filter((row) => !row.same);
   return [
     `${input.run.name || "Glance"} · ${input.unitLabel} · ${input.run.model || "ChatGPT"}`,
     responseLine(input.math),
     `Mentioned on ${input.named} of ${input.n} questions${input.consistency != null ? ` (${input.consistency}% repeat consistency)` : ""}. A JSSI website was linked on ${input.cited} of ${input.n}. Recommended on ${input.first} of ${input.n}. ${input.flagged} question${input.flagged === 1 ? "" : "s"} need action.`,
     input.jobsOpen ? `Buyer decision stages in good shape: ${input.jobsHeld} of ${input.jobsOpen}.` : "",
-    pages.length ? "Fix these first." : "No question in this run needs a new page.",
-    ...pages.map((play, index) => `${index + 1}. ${play.question}\n   ${play.reason}\n   ${(play.steps[0] ?? "").replace(/^Publish one page\. Title it with the question, word for word: /, "")}`),
+    "Pages to update",
+    ...(update.length ? update : ["None. No flagged question already has a live page the model read."]),
+    "New hubs needed",
+    ...(hubs.length ? hubs : ["None."]),
+    "Third-party outreach",
+    ...(trade.length ? ["Trade press", ...trade] : []),
+    ...(brokers.length ? ["Brokers and valuation", ...brokers] : []),
+    ...(oems.length ? ["OEM fact sheets — category reference, do not try to outrank", ...oems] : []),
+    !trade.length && !brokers.length && !oems.length ? "No third-party URL to brief." : "",
     input.secondRead.length
       ? split.length
         ? `Two models disagree on ${split.length} of ${input.secondRead.length} questions. Do not brief a split as settled.`
@@ -671,11 +723,6 @@ function hostOf(url: string) {
   } catch {
     return "";
   }
-}
-
-function slug(text: string) {
-  const s = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56);
-  return s || "question";
 }
 
 function emptyStanding(name: string, you: boolean): Standing {
@@ -736,20 +783,23 @@ function isDroppedPass(row: AnswerRow) {
 }
 
 function isRegulatoryPass(row: AnswerRow) {
-  const ev = row.judge;
-  if (ev && !ev.jssiMentioned && !ev.rivalWinner && (ev.polarity === "neutral_listed" || ev.polarity === "excluded")) return true;
-  const urls = [...row.sources, ...(row.fan?.cites ?? []).map((cite) => cite.url), ...(row.fan?.read ?? [])];
-  return !row.named && !row.cited && urls.length > 0 && urls.every((url) => isRegulatoryUrl(url));
+  if (row.named || row.cited || row.judge?.jssiMentioned) return false;
+  const urls = [...row.sources, ...(row.fan?.cites ?? []).map((cite) => cite.url), ...(row.fan?.read ?? [])].filter(Boolean);
+  const commercial = urls.filter((url) => !isRegulatoryUrl(url));
+  if (urls.some((url) => isRegulatoryUrl(url)) && commercial.length === 0) return true;
+  return /paper logbook still acceptable|under faa rules/i.test(row.text);
 }
 
 function statusOf(passes: AnswerRow[]): FlagId {
   if (!passes.length) return "missed";
   const n = passes.length;
-  const named = passes.filter((row) => row.named).length;
+  const named = passes.filter((row) => row.named || row.judge?.jssiMentioned).length;
   const cited = passes.filter((row) => row.cited).length;
   const majority = (count: number) => count * 2 >= n;
-  if (passes.some((row) => (row.judge?.truthCardViolations.length ?? 0) > 0 || row.judge?.personaFitIssue)) return "error";
-  if (passes.every(isRegulatoryPass) && named === 0) return "regulatory";
+  const violations = passes.some((row) => (row.judge?.truthCardViolations.length ?? 0) > 0 && (row.named || row.judge?.jssiMentioned));
+  if (!violations && named === 0 && passes.some(isRegulatoryPass)) return "regulatory";
+  const wrongPitch = named > 0 && majority(passes.filter((row) => (row.named || row.judge?.jssiMentioned) && row.judge?.personaFitIssue).length);
+  if (violations || wrongPitch) return "error";
   if (!majority(named) && !majority(cited)) return "missed";
   if (passes.some(isDroppedPass) && cited < n) return "dropped";
   if (majority(passes.filter((row) => row.judge?.polarity === "recommended").length)) return "top";
@@ -763,25 +813,53 @@ function statusOf(passes: AnswerRow[]): FlagId {
 
 function whyFor(status: FlagId, passes: AnswerRow[]) {
   const rival = passes.find((row) => row.judge?.rivalWinner)?.judge?.rivalWinner;
-  const violation = passes.flatMap((row) => row.judge?.truthCardViolations ?? [])[0];
+  const violation = passes.flatMap((row) => (row.named || row.judge?.jssiMentioned ? row.judge?.truthCardViolations ?? [] : []))[0];
   if (status === "top") return "JSSI was the recommendation.";
   if (status === "co") return "JSSI was recommended beside the manufacturer, and the answer said how it is different.";
   if (status === "diff") return "JSSI was named beside the manufacturer without saying why JSSI is different.";
   if (status === "nolink") return "JSSI was named, and no JSSI website was linked.";
   if (status === "dropped") return "The model opened a JSSI page while searching and still left JSSI out of the answer.";
-  if (status === "error") return violation ? "The answer contradicts a product fact, or it pitches the wrong buyer." : "The pitch does not fit this buyer.";
-  if (status === "regulatory") return "This is a regulation or an operating fact. No vendor was expected.";
+  if (status === "error") {
+    if (violation) {
+      const row = passes.find((item) => item.judge?.truthCardViolations.includes(violation));
+      const sentence = row ? offending(row.answer, violation) : "";
+      return `False claim: ${JUDGE_FALSE[violation] ?? violation}${sentence ? ` The answer said: “${sentence}”` : ""}`;
+    }
+    return "JSSI was mentioned, and the pitch does not fit this buyer.";
+  }
+  if (status === "regulatory") {
+    const known = pack.find((item) => item.text === passes[0]?.text);
+    const tie = known?.bu === "mts" ? " A Traxxall or AviatorMX page is not required for the regulation itself." : "";
+    return `AI properly cited FAA/regulatory authorities. No vendor was expected and no standalone page is needed.${tie}`;
+  }
   if (status === "listed") return "JSSI was named and linked, but it was not the recommendation.";
   return rival ? `${rival} was chosen instead of JSSI.` : "JSSI was not in the answer.";
 }
 
-function needsFor(status: FlagId, row: AnswerRow) {
-  if (status === "error") return ["Correct the false claim in the first paragraph.", "Match the pitch to this buyer. Do not lead with price."];
-  if (status === "dropped") return ["Put the answer in the first 100 words of the JSSI page the model already opened.", "Make that page the one the answer links."];
+function needsFor(status: FlagId, passes: AnswerRow[]) {
+  const row = passes[0];
+  if (status === "error") {
+    const ids = [...new Set(passes.flatMap((item) => (item.named || item.judge?.jssiMentioned ? item.judge?.truthCardViolations ?? [] : [])))];
+    const needs: string[] = [];
+    if (ids.length) needs.push(`Correct the false claim: ${ids.map((id) => JUDGE_FALSE[id] ?? id).join(" ")}`);
+    const price = ids.includes("cheapest") || passes.some((item) => (item.persona === "dom" || item.persona === "pilot") && (item.named || item.judge?.jssiMentioned) && item.judge?.personaFitIssue && /cheapest|lowest price/i.test(item.answer.slice(0, 240)));
+    if (price) needs.push("Do not lead with price.");
+    if (!needs.length) needs.push("The pitch does not fit this buyer. Say what this person actually decides.");
+    return needs;
+  }
+  if (status === "dropped") return ["Put a 40–60 word answer in the first section of the JSSI page the model already opened.", "Make that page the one the answer links."];
   if (status === "nolink") return ["Keep the mention. Add the JSSI URL in the sentence the model can quote."];
   if (status === "diff") return ["Say the difference in one sentence: independent of the manufacturer, tip-to-tail, or the engine funds transfer at sale."];
-  if (status === "missed") return [row.intent === "Compare" || row.intent === "Best of" ? "Publish a head-to-head that names JSSI next to the manufacturer and states the difference." : "Answer this question on a JSSI page, in the wording of the question."];
+  if (status === "missed") return [row?.intent === "Compare" || row?.intent === "Best of" ? "Answer this on the OEM vs independent hub, next to the manufacturer, and state the difference." : "Answer this on the canonical hub for this unit, in the wording of the question."];
   return [];
+}
+
+function offending(text: string, id: string) {
+  const parts = text.split(/(?<=[.!?])\s+/);
+  const needle = id === "cheapest" ? /cheap|price/i : /jssi|traxxall|conklin|aviation capital/i;
+  const hit = parts.find((part) => needle.test(part));
+  if (!hit) return "";
+  return hit.length > 180 ? `${hit.slice(0, 178)}…` : hit;
 }
 
 function modelOf(rows: AnswerRow[], fallback: string): AuditModel {
@@ -825,11 +903,111 @@ function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[]): Que
     status,
     severity: FLAG_SEVERITY[status],
     why: whyFor(status, passes),
-    needs: needsFor(status, row),
+    needs: needsFor(status, passes),
     models: [modelOf(passes, "Model 1"), ...(other.length ? [modelOf(other, "Model 2")] : [])],
     sources: [...sources.values()],
-    proposedUrl: `https://jetsupport.com/answers/${slug(row.text)}`,
+    proposedUrl: regulatoryTarget(status, passes, id, row.intent).url,
+    targetKind: regulatoryTarget(status, passes, id, row.intent).kind,
+    targetTitle: regulatoryTarget(status, passes, id, row.intent).title,
+    targetProof: regulatoryTarget(status, passes, id, row.intent).proof,
   };
+}
+
+function regulatoryTarget(status: FlagId, passes: AnswerRow[], id: string, intent: string) {
+  const hub = hubFor(id, intent);
+  if (status === "regulatory") return { url: "", kind: "none" as const, title: "", proof: "" };
+  const read = deepestOwned(passes.flatMap((item) => item.fan?.read ?? []));
+  if (read) return { url: read, kind: "read" as const, title: "Update existing page (AI already read & dropped it)", proof: hub.proof };
+  return { url: hub.url, kind: "hub" as const, title: hub.title, proof: hub.proof };
+}
+
+function hubFor(id: string, intent: string) {
+  const known = pack.find((item) => item.id === id);
+  return canonicalHub(known?.bu ?? "hcm", intent, known?.product);
+}
+
+function workQuestion(item: QuestionAudit): WorkQuestion {
+  return { promptId: item.promptId, question: item.question, intent: item.intent, weight: item.weight, status: item.status, why: item.why };
+}
+
+function buildQueues(audits: QuestionAudit[], unitLabel: string): WorkQueues {
+  const open = audits.filter((item) => item.status !== "regulatory" && item.severity > 0);
+  const update = new Map<string, UpdateCard>();
+  const hubs = new Map<string, HubCard>();
+  for (const item of open) {
+    const question = workQuestion(item);
+    if (item.targetKind === "read" && item.proposedUrl) {
+      const card = update.get(item.proposedUrl) ?? { url: item.proposedUrl, badge: "AI Read & Dropped" as const, questions: [], checklist: editChecklist(item.intent), compareUrl: null as string | null };
+      card.questions.push(question);
+      card.compareUrl = card.compareUrl ?? commercialUrl(item);
+      update.set(item.proposedUrl, card);
+    } else if (item.proposedUrl) {
+      const card = hubs.get(item.proposedUrl) ?? { url: item.proposedUrl, title: item.targetTitle, proof: item.targetProof, questions: [], checklist: editChecklist(item.intent) };
+      card.questions.push(question);
+      hubs.set(item.proposedUrl, card);
+    }
+  }
+  const trade = new Map<string, OutreachCard>();
+  const brokers = new Map<string, OutreachCard>();
+  const oems = new Map<string, OutreachCard>();
+  const conklin = /conklin/i.test(unitLabel);
+  for (const item of open) {
+    const seen = new Set<string>();
+    for (const source of item.sources) {
+      if (seen.has(source.url) || source.label === "FAA / Regulatory" || source.label === "Owned") continue;
+      seen.add(source.url);
+      const bucket = source.label === "Trade Press" ? trade : source.label === "Broker / Valuation" ? brokers : source.label === "OEM / Competitor" ? oems : null;
+      if (!bucket) continue;
+      const note = source.label === "Trade Press"
+        ? "Pitch an editorial update or expert commentary so JSSI is cited accurately here."
+        : source.label === "Broker / Valuation"
+          ? conklin
+            ? "Direct peer for Conklin. Brief the broker or analyst on transferability and residual value."
+            : "Brief brokers and analysts on JSSI transferability and residual-value data."
+          : "Category reference. Do not try to outrank it. Counter-position on the JSSI comparison hub.";
+      const card = bucket.get(source.url) ?? { url: source.url, host: source.host, questions: 0, note };
+      card.questions += 1;
+      bucket.set(source.url, card);
+    }
+  }
+  const byCount = (cards: OutreachCard[]) => cards.sort((a, b) => b.questions - a.questions);
+  return { update: [...update.values()], hubs: [...hubs.values()], trade: byCount([...trade.values()]), brokers: byCount([...brokers.values()]), oems: byCount([...oems.values()]) };
+}
+
+function commercialUrl(item: QuestionAudit) {
+  return item.sources.find((source) => source.label === "OEM / Competitor" || source.label === "Trade Press")?.url ?? null;
+}
+
+function editChecklist(intent: string) {
+  const compare = intent === "Compare" || intent === "Best of";
+  return [
+    "Add an H2 that matches the buyer question.",
+    "Put a 40–60 word direct answer at the top of that section.",
+    compare ? "Add an HTML comparison table." : "Answer in the buyer's words. Do not open with a brochure.",
+    "Add FAQPage JSON-LD.",
+    "Show a visible last-updated date.",
+  ];
+}
+
+function playsFrom(queues: WorkQueues): Play[] {
+  const pages = queues.update.map((card) => playCard(card.questions.map((item) => item.question).join(" · "), card.questions[0]?.intent ?? "", card.questions[0]?.weight ?? 1, `${card.badge}. ${card.questions.length} question${card.questions.length === 1 ? "" : "s"} belong on this page.`, card.checklist, card.url));
+  const hubs = queues.hubs.map((card) => playCard(card.title, card.questions[0]?.intent ?? "", card.questions[0]?.weight ?? 1, card.questions.map((item) => item.question).join(" · "), [`Proof to include: ${card.proof}`, ...card.checklist], card.url));
+  return [...pages, ...hubs];
+}
+
+function playCard(question: string, intent: string, weight: number, reason: string, steps: string[], url: string): Play {
+  return { question, intent, weight, reason, steps, sources: [], yourRank: null, ahead: [], url, needle: question.slice(0, 90) };
+}
+
+function actionLines(queues: WorkQueues) {
+  const lines = [
+    ...queues.update.map((card) => `Pages to update: ${card.url} — ${card.questions.length} question${card.questions.length === 1 ? "" : "s"} (${card.badge}).`),
+    ...queues.hubs.map((card) => `New hub: ${card.title} — ${card.url}. ${card.questions.length} question${card.questions.length === 1 ? "" : "s"}.`),
+    ...queues.trade.map((card) => `Trade press: ${card.url} — cited on ${card.questions} question${card.questions === 1 ? "" : "s"}.`),
+    ...queues.brokers.map((card) => `Broker or valuation: ${card.url} — cited on ${card.questions} question${card.questions === 1 ? "" : "s"}.`),
+    ...queues.oems.map((card) => `OEM fact sheet: ${card.url} — category reference, do not outrank.`),
+  ];
+  return lines.length ? lines : ["Nothing in this run needs a page. Re-run the same questions after the next publish."];
 }
 
 function auditToPlay(item: QuestionAudit): Play {

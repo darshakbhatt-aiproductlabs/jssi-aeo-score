@@ -104,7 +104,7 @@ export const matchPages = createServerFn({ method: "POST" })
         for (const loc of locs) {
           let score = 0;
           for (const word of words) if (loc.words.has(word)) score += 1;
-          if (score < 2) continue;
+          if (loc.kind === "news" || score < 2) continue;
           const next = { url: loc.url, score, kind: loc.kind };
           if (!best || preferPage(next, best)) best = next;
         }

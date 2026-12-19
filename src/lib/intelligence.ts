@@ -1,7 +1,9 @@
 import type { AnswerRow } from "@/lib/store";
 import { brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
+import { canonicalHub } from "@/lib/score";
 import { isRegulatoryUrl } from "@/lib/judge";
+import { pack } from "@/data/prompts";
 
 /**
  * A citation of GE, Pratt, Rolls-Royce or Honeywell is not a loss.
@@ -148,7 +150,7 @@ export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
       question: claim.question,
       work: workFor(claim.verdict),
       because: claim.note,
-      url: `https://jetsupport.com/answers/${slug(claim.question)}`,
+      url: hubForQuestion(claim.question),
     }));
   const jobsWon = jobs.filter((job) => job.result === "win").length;
   const jobsHeld = jobs.filter((job) => job.result === "win" || job.result === "shared").length;
@@ -250,7 +252,7 @@ function claimsIn(row: AnswerRow, job: JobId, rivals: string[]): Claim[] {
   return out;
 }
 
-const JUDGE_FALSE: Record<string, string> = {
+export const JUDGE_FALSE: Record<string, string> = {
   "called-oem": "False. JSSI does not build the engine. It is the independent program.",
   "called-insurer": "False. It is prepaid coverage for maintenance events, not an insurance carrier.",
   cheapest: "False as a rule. JSSI does not typically win by being cheaper. The difference is service, flexibility, and covering more than one maker.",
@@ -418,6 +420,7 @@ function clip(text: string) {
   return clean.length > 220 ? `${clean.slice(0, 218)}…` : clean;
 }
 
-function slug(text: string) {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56) || "question";
+function hubForQuestion(question: string) {
+  const row = pack.find((item) => item.text === question);
+  return canonicalHub(row?.bu ?? "hcm", row?.intent ?? "Trust", row?.product).url;
 }
