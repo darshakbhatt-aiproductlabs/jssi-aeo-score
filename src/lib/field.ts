@@ -12,8 +12,12 @@ export function fieldKind(row: Pick<AnswerRow, "intent" | "moment">): FieldKind 
   return "decision";
 }
 
+function scoredOnce(rows: AnswerRow[]) {
+  return rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
+}
+
 export function fieldSplit(rows: AnswerRow[]) {
-  const primary = rows.filter((row) => row.read !== "second");
+  const primary = scoredOnce(rows);
   const decision = primary.filter((row) => fieldKind(row) === "decision");
   const operate = primary.filter((row) => fieldKind(row) === "operate");
   return { decision: tally(decision), operate: tally(operate) };
@@ -35,8 +39,8 @@ export type Move = {
 };
 
 export function movement(before: Analysis, after: Analysis): Move[] {
-  const earlier = before.rows.filter((row) => row.read !== "second");
-  const later = after.rows.filter((row) => row.read !== "second");
+  const earlier = scoredOnce(before.rows);
+  const later = scoredOnce(after.rows);
   return later.map((row) => {
     const prev = earlier.find((item) => item.promptId === row.promptId) ?? earlier.find((item) => item.text === row.text);
     if (!prev) return { question: row.text, change: "new", before: "Not in that run", after: seat(row) };
@@ -57,7 +61,7 @@ function seat(row: AnswerRow) {
 }
 
 export function chainCoverage(prompts: PromptRow[], rows: AnswerRow[]) {
-  const asked = new Set(rows.filter((row) => row.read !== "second").map((row) => row.promptId));
+  const asked = new Set(scoredOnce(rows).map((row) => row.promptId));
   return moments.map((step) => {
     const mine = prompts.filter((row) => row.moment === step.id && !row.asr);
     return {

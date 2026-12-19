@@ -1,13 +1,22 @@
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { peers } from "@/data/peers";
+import { peersInScope, peers } from "@/data/peers";
 import { activeUnits } from "@/data/bus";
 import { GuideButton } from "@/components/guide";
+import { engineStatus } from "@/lib/desk.functions";
+import { engineLine, type EngineStatus } from "@/lib/engines";
 
 export const Route = createFileRoute("/_app/")({
   component: Home,
 });
 
 function Home() {
+  const [keys, setKeys] = useState<EngineStatus | null>(null);
+  useEffect(() => {
+    engineStatus().then(setKeys);
+  }, []);
+  const activePeers = peersInScope("all").length;
+  const retired = peers.length - activePeers;
   return (
     <div>
       <p className="font-serif text-2xl">JSSI</p>
@@ -22,7 +31,7 @@ function Home() {
         When a director of maintenance, owner, broker or lender asks which program, tracker or pool to trust — is JSSI in the answer?
       </p>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed">
-        This measures <span className="font-semibold text-navy">AEO</span>: cited with a URL, named on a shortlist, the first pick, or missing. Company set to All reviews JSSI as a whole. A type reviews one unit. Advisory is retired.
+        This measures <span className="font-semibold text-navy">AEO</span>: cited with a URL, named on a shortlist, the first pick, or missing. Business unit set to All reviews JSSI as a whole. One business unit reviews that line. Advisory is retired.
       </p>
       <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
         One picture of what the models think, and a brief you can act on. The picture sits in front of the buy.
@@ -39,7 +48,7 @@ function Home() {
         </Link>
       </div>
       <p className="mt-4 text-sm text-muted">
-        United States market · jetsupport.com · {peers.length} peers · {activeUnits.length} active units · Advisory retired
+        United States market · jetsupport.com · {activePeers} active peers · {retired} retired Advisory · {activeUnits.length} active units
       </p>
 
       <section className="mt-16">
@@ -62,7 +71,8 @@ function Home() {
           </article>
         </div>
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted">
-          Still outside this build: a crawl that checks whether that URL already exists, and live scores from ChatGPT, Gemini, Claude and Perplexity. Until those are connected, the five-engine chart on the dashboard is a sample, and only Grok is a real run.
+          {!keys && "Checking which engines are connected on this server."}
+          {keys && `${engineLine(keys)} Google AI Overviews still need a search vendor, not another model key.`}
         </p>
       </section>
 
@@ -88,7 +98,7 @@ function Home() {
       <section className="mt-12 grid gap-4 md:grid-cols-3">
         {[
           ["Build the pack", "Questions are grouped by HCM, Parts, MTS, Capital and Conklin. Advisory is retired.", "/prompts"],
-          ["Map the peers", "96 public peers, with who also competes in a second unit.", "/companies"],
+          ["Map the peers", `${activePeers} active peers, ${retired} retired Advisory. Who also competes in a second unit is on the card.`, "/companies"],
           ["Read the result", "Matrix, answers, sources and a short brief.", "/results"],
         ].map(([title, body, to]) => (
           <Link key={title} to={to} className="rounded-2xl border border-line bg-card p-5 hover:border-pine">

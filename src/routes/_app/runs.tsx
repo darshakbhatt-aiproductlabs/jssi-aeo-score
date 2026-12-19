@@ -8,10 +8,12 @@ import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { engineStatus } from "@/lib/desk.functions";
-import { engines, estimateUsd, GLANCE_BATCH, money, modelById, openaiModels, plans, secondModel, type EngineId, type PlanId } from "@/lib/engines";
+import { engines, estimateUsd, engineLine, GLANCE_BATCH, money, modelById, openaiModels, planBadge, plans, secondModel, type EngineStatus, type PlanId } from "@/lib/engines";
 import { seatFor } from "@/data/market";
 import { runGlance } from "@/lib/run.functions";
 import { fanFrom } from "@/lib/fan";
+import type { Evaluation } from "@/lib/judge";
+import { isOwned } from "@/lib/owned";
 import { scoreAnswer } from "@/lib/score";
 import { emptyFilters, useApp, type GuideTopic, type SavedSetup } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -54,7 +56,7 @@ function RunsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
-  const [keys, setKeys] = useState<Record<EngineId, boolean> | null>(null);
+  const [keys, setKeys] = useState<EngineStatus | null>(null);
   const [openFold, setOpenFold] = useState<"groups" | "filters" | "rivals" | "add" | "saved" | null>(null);
   const [inspect, setInspect] = useState<PromptRow | "run" | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
@@ -111,7 +113,10 @@ function RunsPage() {
   const selected = picked.map((id) => library.find((row) => row.id === id)).filter((row): row is PromptRow => Boolean(row));
   const modelA = modelById(composer.modelA || model).id;
   const modelB = modelById(composer.modelB && composer.modelB !== modelA ? composer.modelB : secondModel(modelA)).id;
-  const cost = estimateUsd(selected.length, modelA) + (composer.second && plan === "glance" ? estimateUsd(selected.length, modelB) : 0);
+  const passes = composer.repeat ? 3 : 1;
+  const followCount = composer.follow ? selected.filter((row) => ["Compare", "Transfer", "Trust"].includes(row.intent)).length : 0;
+  const calls = (selected.length * passes + followCount) * (composer.second && plan === "glance" ? 2 : 1);
+  const cost = estimateUsd(selected.length * passes + followCount, modelA) + (composer.second && plan === "glance" ? estimateUsd(selected.length * passes + followCount, modelB) : 0);
   const chosenModel = modelById(modelA);
   const glanceReady = Boolean(keys?.openai && deskToken);
   const activeGroup = promptGroups.find((item) => item.id === filters.group);
@@ -150,7 +155,7 @@ function RunsPage() {
       return;
     }
     if (mode !== "glance") {
-      setError("Pulse needs OpenAI, Gemini and Grok. Dossier adds Perplexity and Claude. Only Glance can run.");
+      setError(`Only Glance calls a model today. ${keys ? engineLine(keys) : "Pulse needs OpenAI and Gemini. Dossier adds Perplexity and Claude."}`);
       return;
     }
     const batch = rows;
@@ -185,7 +190,7 @@ function RunsPage() {
       name: name.trim(),
       model: primary,
       note: deskEmail ?? undefined,
-      expected: batch.length * (also ? 2 : 1),
+      expected: (batch.length * (composer.repeat ? 3 : 1) + (composer.follow ? batch.filter((row) => ["Compare", "Transfer", "Trust"].includes(row.intent)).length : 0)) * (also ? 2 : 1),
       status: "running",
       rows: [],
     });
@@ -193,14 +198,16 @@ function RunsPage() {
     navigate({ to: "/results" });
     const scoredRow = (
       row: PromptRow,
-      pack: { answer: string; queries?: string[]; read?: string[]; cites?: { url: string; title: string }[] },
+      pack: { answer: string; queries?: string[]; read?: string[]; cites?: { url: string; title: string; start?: number; end?: number; role?: "jssi-claim" | "rival-claim" | "background" }[]; pass?: number; turn?: 1 | 2; evaluation?: Evaluation },
       read: "primary" | "second",
     ) => {
       const seat = row.moment && row.persona ? { moment: row.moment, persona: row.persona } : seatFor(row.id, row.bu, row.intent, row.product);
       const scored = scoreAnswer(pack.answer);
       const citedUrls = (pack.cites ?? []).map((item) => item.url);
       const sources = Array.from(new Set([...scored.sources, ...citedUrls]));
-      const cited = scored.cited || sources.some((url) => /jetsupport\.com|jssi\.com/i.test(url));
+      const cited = sources.some((url) => isOwned(url));
+      const named = pack.evaluation ? pack.evaluation.jssiMentioned : scored.named;
+      const firstPick = pack.evaluation ? pack.evaluation.polarity === "recommended" : scored.firstPick;
       return {
         promptId: row.id,
         text: fill(row.text, rivalNames),
@@ -210,57 +217,56 @@ function RunsPage() {
         moment: seat.moment,
         persona: seat.persona,
         read,
+        pass: pack.pass ?? 1,
+        turn: pack.turn ?? 1,
+        judge: pack.evaluation,
         engine: read === "second" ? modelById(other).label : modelById(primary).label,
         answer: pack.answer,
         live: true,
         ...scored,
+        named,
+        firstPick,
         sources,
         cited,
-        missing: !scored.named && !cited,
-        fan: fanFrom({ named: scored.named, cited, queries: pack.queries, read: pack.read, cites: pack.cites }),
+        missing: !named && !cited,
+        fan: fanFrom({ named, cited, queries: pack.queries, read: pack.read, cites: pack.cites }),
       };
     };
+    const batchSize = composer.repeat || composer.follow ? 1 : GLANCE_BATCH;
+    const ask = (slice: PromptRow[], modelId: string) => runGlance({
+      data: {
+        prompts: slice.map((row) => ({ id: row.id, text: fill(row.text, rivalNames), persona: row.persona, intent: row.intent })),
+        token: deskToken,
+        model: modelId,
+        passes: composer.repeat ? 3 : 1,
+        follow: composer.follow,
+      },
+    });
     try {
-      for (let i = 0; i < batch.length; i += GLANCE_BATCH) {
-        const slice = batch.slice(i, i + GLANCE_BATCH);
-        const res = await runGlance({
-          data: {
-            prompts: slice.map((row) => ({ id: row.id, text: fill(row.text, rivalNames) })),
-            rivals,
-            unit: `${focus.name} · ${focusUnit.full}`,
-            token: deskToken,
-            model: primary,
-          },
-        });
+      for (let i = 0; i < batch.length; i += batchSize) {
+        const slice = batch.slice(i, i + batchSize);
+        const res = await ask(slice, primary);
         if (!res.ok) {
           patchRun(id, { status: "error", error: res.error });
           return;
         }
-        appendRunRows(id, slice.map((row) => {
-          const pack = res.answers.find((item) => item.id === row.id);
-          return scoredRow(row, pack ?? { answer: "" }, "primary");
+        appendRunRows(id, slice.flatMap((row) => {
+          const packs = res.answers.filter((item) => item.id === row.id);
+          return (packs.length ? packs : [{ answer: "" }]).map((pack) => scoredRow(row, pack, "primary"));
         }));
         patchRun(id, { model: res.model });
       }
       if (also) {
-        for (let i = 0; i < batch.length; i += GLANCE_BATCH) {
-          const slice = batch.slice(i, i + GLANCE_BATCH);
-          const res = await runGlance({
-            data: {
-              prompts: slice.map((row) => ({ id: row.id, text: fill(row.text, rivalNames) })),
-              rivals,
-              unit: `${focus.name} · ${focusUnit.full}`,
-              token: deskToken,
-              model: other,
-            },
-          });
+        for (let i = 0; i < batch.length; i += batchSize) {
+          const slice = batch.slice(i, i + batchSize);
+          const res = await ask(slice, other);
           if (!res.ok) {
             patchRun(id, { status: "error", error: res.error });
             return;
           }
-          appendRunRows(id, slice.map((row) => {
-            const pack = res.answers.find((item) => item.id === row.id);
-            return scoredRow(row, pack ?? { answer: "" }, "second");
+          appendRunRows(id, slice.flatMap((row) => {
+            const packs = res.answers.filter((item) => item.id === row.id && item.turn !== 2);
+            return (packs.length ? packs : [{ answer: "" }]).map((pack) => scoredRow(row, pack, "second"));
           }));
         }
       }
@@ -329,19 +335,20 @@ function RunsPage() {
         Your selection stays when you leave this page. Save a run to keep it, or start Glance now. A schedule can come later.
       </p>
 
-      <div className="mt-5 grid gap-3 md:grid-cols-3">
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {plans.map((item) => {
-          const ready = item.id === "glance" && Boolean(keys?.openai);
+          const state = planBadge(item.id, keys);
+          const ready = state === "Live";
           return (
             <button
               key={item.id}
               onClick={() => patchComposer({ plan: item.id })}
-              className={cn("border bg-card p-4 text-left", plan === item.id ? "border-navy" : "border-line")}
+              className={cn("min-w-0 border bg-card p-4 text-left", plan === item.id ? "border-navy" : "border-line")}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-serif text-2xl">{item.title}</h2>
-                <span className={cn("px-2 py-0.5 text-xs font-semibold", ready ? "bg-pine text-pine-ink" : "bg-chip text-muted")}>
-                  {ready ? "Live" : "Key missing"}
+                <span className={cn("shrink-0 whitespace-nowrap px-2 py-0.5 text-xs font-semibold", ready ? "bg-pine text-pine-ink" : "bg-chip text-muted")}>
+                  {state}
                 </span>
               </div>
               <p className="mt-2 text-sm text-muted">{engines.filter((e) => item.engines.includes(e.id)).map((e) => e.name).join(" · ")}</p>
@@ -350,7 +357,7 @@ function RunsPage() {
         })}
       </div>
 
-      <div className="mt-4 grid gap-2">
+      <div className="mt-4 grid min-w-0 gap-2">
         <Fold
           title="Groups"
           topic="groups"
@@ -541,8 +548,8 @@ function RunsPage() {
         </button>
       </div>
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className="border border-line bg-card">
+      <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section className="min-w-0 border border-line bg-card">
           <div className="border-b border-line px-4 py-3 text-sm font-semibold text-navy">Library · {visible.length}</div>
           <ul className="max-h-[34rem] overflow-auto">
             {visible.map((row) => {
@@ -567,16 +574,16 @@ function RunsPage() {
           </ul>
         </section>
 
-        <aside className="border border-line bg-card p-4">
+        <aside className="min-w-0 border border-line bg-card p-4">
           <h2 className="flex items-center gap-2 font-serif text-2xl">
             In this run
             <GuideButton topic="in-run" label="What this panel counts" />
           </h2>
           <p className="mt-2 text-sm font-semibold text-navy">
             {selected.length} questions · {chosenModel.label}
-            {composer.second ? ` and ${modelById(modelB).label}` : ""} = {composer.second ? selected.length * 2 : selected.length} calls
+            {composer.second ? ` and ${modelById(modelB).label}` : ""} = {calls} calls
           </p>
-          <p className="mt-1 text-sm text-muted">About {money(cost)}. List price plus one web search per call. Sent {GLANCE_BATCH} at a time. Not a bill.</p>
+          <p className="mt-1 text-sm text-muted">About {money(cost)}. List price plus one web search per call. {composer.repeat || composer.follow ? "Sent one question at a time." : `Sent ${GLANCE_BATCH} at a time.`} Not a bill.</p>
           <ul className="mt-4 max-h-64 space-y-3 overflow-auto">
             {selected.map((row) => (
               <li key={row.id} className="border-b border-line pb-2">
@@ -625,26 +632,23 @@ function RunsPage() {
           </label>
           <label className="mt-3 flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={composer.second === true} onChange={(e) => patchComposer({ second: e.target.checked, modelB: modelB })} />
-            <span>Also ask a second ChatGPT model. Gemini and Grok are not connected.</span>
+            <span>Also ask a second ChatGPT model. That stays inside Glance.{keys && !keys.gemini ? " Pulse still needs a Gemini key." : ""}</span>
           </label>
           {composer.second && (
-            <label className="mt-3 block text-sm font-semibold text-navy">
-              Model 2
-              <select
-                value={modelB}
-                onChange={(e) => patchComposer({ modelB: e.target.value })}
-                className="mt-1 w-full border border-line bg-paper px-3 py-2 font-normal"
-              >
-                {openaiModels
-                  .filter((item) => item.id !== modelA)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <select className="mt-2 w-full border border-line bg-card px-3 py-2 text-sm" value={modelB} onChange={(e) => patchComposer({ modelB: e.target.value })}>
+              {openaiModels.filter((item) => item.id !== modelA).map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
           )}
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={composer.repeat === true} onChange={(e) => patchComposer({ repeat: e.target.checked })} />
+            <span>Stability check, 3× per question. Use it on Compare and Best of. The report shows how often the result repeats.</span>
+          </label>
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={composer.follow === true} onChange={(e) => patchComposer({ follow: e.target.checked })} />
+            <span>Ask a second turn on Compare, Transfer, and Trust: whether the money transfers, and whether the APU and airframe are covered.</span>
+          </label>
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
           {savedNote && <p className="mt-3 text-sm text-navy">{savedNote}</p>}
           <button onClick={saveCurrent} className="mt-3 w-full border border-navy px-4 py-3 text-sm font-semibold text-navy">
@@ -706,7 +710,7 @@ function QuestionFacts({ row, filled }: { row: PromptRow; filled: string }) {
 
 function Fold({ title, summary, open, onToggle, children, topic }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode; topic?: GuideTopic }) {
   return (
-    <div className="border border-line bg-card">
+    <div className="min-w-0 border border-line bg-card">
       <div className="flex items-center gap-2 pr-3">
         <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left">
           <span className="font-semibold text-navy">{title}</span>
@@ -714,7 +718,7 @@ function Fold({ title, summary, open, onToggle, children, topic }: { title: stri
         </button>
         {topic && <GuideButton topic={topic} label={`About ${title}`} />}
       </div>
-      {open && <div className="border-t border-line px-4 py-3">{children}</div>}
+      {open && <div className="min-w-0 overflow-x-auto border-t border-line px-4 py-3">{children}</div>}
     </div>
   );
 }

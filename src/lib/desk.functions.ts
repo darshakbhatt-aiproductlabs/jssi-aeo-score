@@ -38,9 +38,8 @@ export async function readDesk(token: string | undefined | null) {
 
 export const engineStatus = createServerFn({ method: "GET" }).handler(async () => {
   return {
-    openai: Boolean(process.env.OPENAI_API_KEY),
+    openai: Boolean(process.env.OPENAI_API_KEY || process.env.OPENAI_KEY),
     gemini: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
-    grok: Boolean(process.env.XAI_API_KEY),
     claude: Boolean(process.env.ANTHROPIC_API_KEY),
     perplexity: Boolean(process.env.PERPLEXITY_API_KEY),
   };

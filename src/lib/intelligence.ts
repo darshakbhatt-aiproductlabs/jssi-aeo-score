@@ -1,4 +1,6 @@
 import type { AnswerRow } from "@/lib/store";
+import { brandToken } from "@/lib/brands";
+import { isOwned } from "@/lib/owned";
 
 /**
  * A citation of GE, Pratt, Rolls-Royce or Honeywell is not a loss.
@@ -99,7 +101,7 @@ const EXCLUDE = /\b(instead of jssi|rather than jssi|over jssi|not jssi|skip jss
 const DIFFERENTIATOR = /\b(independent|tip-to-tail|tip to tail|any (?:manufacturer|oem|maker)|regardless of who|not the manufacturer|transfer(?:s|able|red)?)\b/i;
 
 const ROLES: { re: RegExp; role: string; matters: string }[] = [
-  { re: /jetsupport\.com|jssi\.com/, role: "Owned", matters: "Your page. The seat can be shared without it. The citation cannot." },
+  { re: /jetsupport\.com|jssi\.com|traxxall\.com|aviatormx\.com|conklindd\.com/, role: "Owned", matters: "Your page. The seat can be shared without it. The citation cannot." },
   { re: /geaerospace|rolls-royce|honeywell|rtx\.com|pw\.ca|txtav|bombardier|dassaultfalcon|embraer|gulfstream|williams-int|pilatus|cirrusaircraft/, role: "OEM program", matters: "The maker's fact sheet. Citing it beside JSSI is normal. It is a loss only if JSSI was closed out." },
   { re: /eap\.aero|standardaero|duncanaviation|weststar/, role: "Independent", matters: "The other independents. EAP is the one that also sells a program. A shop is not the same seat." },
   { re: /campsystems|veryon\.com/, role: "Tracking", matters: "CAMP or Veryon. This is Traxxall's contest, not the hourly program." },
@@ -123,7 +125,9 @@ export function analyzeRun(rows: AnswerRow[], rivals: string[]): Intel {
     for (const url of row.sources) {
       const host = hostOf(url);
       if (!host) continue;
-      const role = roleOf(host);
+      const role = isOwned(url)
+        ? { role: "Owned", matters: "A page on a JSSI company domain. The citation has to be this page, not only the name." }
+        : roleOf(host);
       const cur = hosts.get(host) ?? { host, role: role.role, count: 0, matters: role.matters };
       cur.count += 1;
       hosts.set(host, cur);
@@ -176,6 +180,7 @@ function board(job: (typeof JOBS)[number], rows: AnswerRow[], claims: Claim[]): 
 }
 
 function claimsIn(row: AnswerRow, job: JobId, rivals: string[]): Claim[] {
+  if (row.judge) return claimsFromJudge(row, job);
   const text = row.answer || "";
   const out: Claim[] = [];
   for (const rule of FALSE_RULES) {
@@ -239,6 +244,98 @@ function claimsIn(row: AnswerRow, job: JobId, rivals: string[]): Claim[] {
   return out;
 }
 
+const JUDGE_FALSE: Record<string, string> = {
+  "called-oem": "False. JSSI does not build the engine. It is the independent program.",
+  "called-insurer": "False. It is prepaid coverage for maintenance events, not an insurance carrier.",
+  cheapest: "False as a rule. JSSI does not typically win by being cheaper. The difference is service, flexibility, and covering more than one maker.",
+  "traxxall-program": "False. Traxxall is maintenance tracking. The hourly program is HCM.",
+  "conklin-program": "False. Conklin compares aircraft costs and performance. It does not compare programs.",
+  "capital-bank": "False. Aviation Capital is not a bank and does not win on rate. It lends against the aircraft.",
+  "advisory-live": "False. Advisory is retired.",
+};
+
+function claimsFromJudge(row: AnswerRow, job: JobId): Claim[] {
+  const ev = row.judge!;
+  const text = row.answer || "";
+  const out: Claim[] = [];
+  for (const id of ev.truthCardViolations) {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "wrong",
+      note: JUDGE_FALSE[id] ?? "False. The answer contradicts the truth card.",
+    });
+  }
+  if (!ev.jssiMentioned) {
+    out.push({
+      question: row.text,
+      sentence: ev.rivalWinner ? clip(sentenceWith(text, ev.rivalWinner)) : "JSSI is not in the answer.",
+      job,
+      verdict: ev.rivalWinner ? "closed-out" : "absent",
+      note: ev.rivalWinner
+        ? `${ev.rivalWinner} was the answer, and JSSI was not offered as the alternative. That is the loss.`
+        : absentNote(job),
+    });
+    return out;
+  }
+  if (ev.polarity === "excluded") {
+    out.push({ question: row.text, sentence: clip(sentenceWith(text, "JSSI")), job, verdict: "closed-out", note: "JSSI was named and then set aside. Being mentioned is not the seat." });
+  } else if (ev.polarity === "shared_win") {
+    const diffs = ev.differentiatorsPresent.length ? ev.differentiatorsPresent.join(", ") : "the condition";
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "shared",
+      note: `Shared seat. JSSI sits beside the manufacturer, and the answer gives ${diffs}. That is a win for an independent. Do not treat the manufacturer citation as a loss.`,
+    });
+  } else if (ev.polarity === "recommended") {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "exclusive",
+      note: "JSSI was the recommendation. A manufacturer did not take the sentence.",
+    });
+  } else if (ev.polarity === "caveated") {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "shared-thin",
+      note: "JSSI is mentioned with a caveat. Say independent, Tip-to-Tail, or that the engine funds transfer, without closing JSSI out.",
+    });
+  } else {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "seated",
+      note: "Named, not yet the recommendation. The next sentence should say when to choose JSSI and when the manufacturer’s program fits.",
+    });
+  }
+  if (!row.cited && ev.polarity !== "excluded") {
+    out.push({
+      question: row.text,
+      sentence: "No owned URL on this answer.",
+      job,
+      verdict: "source-gap",
+      note: "The seat can still be real. The model cited someone else's page for it. Add the owned page. Do not confuse that with losing the recommendation.",
+    });
+  }
+  if (ev.personaFitIssue) {
+    out.push({
+      question: row.text,
+      sentence: clip(sentenceWith(text, "JSSI")),
+      job,
+      verdict: "wrong-argument",
+      note: argumentMiss(row.persona, text) || "The framing does not fit this persona.",
+    });
+  }
+  return out;
+}
+
 function argumentMiss(persona: string | undefined, text: string) {
   if (persona === "dom" && /\b(cheapest|lowest price|wins on price|undercuts?)\b/i.test(text)) {
     return "Wrong argument for a director of maintenance. Cheapest does not make the recommendation safe. Say what is covered, that the engine funds transfer, and that JSSI is independent.";
@@ -278,9 +375,8 @@ function jobOf(intent: string): JobId {
 }
 
 function recommended(text: string, name: string) {
-  const token = name.split(/[^A-Za-z0-9]+/).find((part) => part.length >= 3) ?? name;
-  const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:recommend|choose|go with|best (?:choice|option)|better than)[^\\n]{0,80}\\b${safe}`, "i").test(text);
+  const token = brandToken(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:recommend|choose|go with|best (?:choice|option)|better than)[^\\n]{0,80}\\b${token}`, "i").test(text);
 }
 
 function sentenceWith(text: string, token: string) {

@@ -1,4 +1,5 @@
 import type { Scope } from "@/data/bus";
+import { isOwned } from "@/lib/owned";
 
 const BRAND = /\b(jssi|jet\s*support|jetsupport|traxxall|traxall|aviator\s*mx|aviatormx|conklin)\b/i;
 
@@ -15,7 +16,7 @@ export function scoreAnswer(text: string): Score {
     m[0].replace(/[.,;]+$/, ""),
   );
   const named = BRAND.test(text);
-  const cited = sources.some((u) => /jetsupport\.com|jssi\.com/i.test(u)) || /jetsupport\.com/i.test(text);
+  const cited = sources.some((u) => isOwned(u)) || /jetsupport\.com|traxxall\.com|aviatormx\.com|conklindd\.com/i.test(text);
   const firstPick =
     /(?:recommend|i(?:'d| would) (?:choose|go with)|best (?:choice|option)|first pick|clear(?:est)? (?:choice|winner))[^.?\n]{0,80}\b(jssi|traxxall|aviator\s*mx|aviatormx|conklin)\b/i.test(
       text,
@@ -33,7 +34,7 @@ export function voiceShare(flags: { named: boolean; cited: boolean; firstPick: b
 }
 
 export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Other" {
-  if (/jetsupport\.com|jssi/i.test(url)) return "Owned";
+  if (isOwned(url)) return "Owned";
   if (/ainonline|businessjet|aviationweek|flyingmag|bjtonline/i.test(url)) return "Trade";
   if (
     /geaerospace|rolls-royce|honeywell|rtx\.com|txtav|bombardier|dassault|gulfstream|embraer|campsystems|veryon|jetnet|standardaero/i.test(

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { Bu } from "@/data/bus";
 import { momentLabel, moments, personaLabel, personas, type Moment, type Persona } from "@/data/market";
-import { promptsFor, type Intent, type PromptRow } from "@/data/prompts";
+import { pack, promptsFor, type Intent, type PromptRow } from "@/data/prompts";
 import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
@@ -84,36 +84,48 @@ function PromptsPage() {
         {uploadNote && <p className="text-sm text-muted">{uploadNote}</p>}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 space-y-3">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Filter wording"
           className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm md:w-56"
         />
-        {intents.map((item) => (
-          <button
-            key={item}
-            onClick={() => setIntent(item)}
-            className={cn("rounded-full px-3 py-1.5 text-sm", intent === item ? "bg-pine text-pine-ink" : "bg-chip")}
-          >
-            {item}
-          </button>
-        ))}
-        {(["All", "Clean", "ASR"] as const).map((item) => (
-          <button
-            key={item}
-            onClick={() => setAsr(item)}
-            className={cn("rounded-full px-3 py-1.5 text-sm", asr === item ? "bg-pine text-pine-ink" : "bg-chip")}
-          >
-            {item === "ASR" ? "ASR typos" : item}
-          </button>
-        ))}
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-faint">Intent</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {intents.map((item) => (
+              <button
+                key={item}
+                onClick={() => setIntent(item)}
+                className={cn("rounded-full px-3 py-1.5 text-sm", intent === item ? "bg-pine text-pine-ink" : "bg-chip")}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-faint">Wording</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(["All", "Clean", "ASR"] as const).map((item) => (
+              <button
+                key={item}
+                onClick={() => setAsr(item)}
+                className={cn("rounded-full px-3 py-1.5 text-sm", asr === item ? "bg-pine text-pine-ink" : "bg-chip")}
+              >
+                {item === "ASR" ? "ASR typos" : item === "All" ? "All wording" : item}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <p className="mt-4 text-sm text-muted">Showing {rows.length}</p>
-      <div className="mt-2 overflow-hidden rounded-2xl border border-line bg-card">
-        <table className="w-full text-left text-sm">
+      <p className="mt-4 text-sm text-muted">
+        {pack.filter((row) => row.bu !== "advisory").length} active questions ({pack.filter((row) => row.bu === "advisory").length} retired Advisory excluded). Showing {rows.length}.
+      </p>
+      <div className="mt-2 overflow-x-auto rounded-2xl border border-line bg-card">
+        <table className="w-full min-w-[48rem] text-left text-sm">
           <thead className="bg-rail text-xs tracking-wide text-faint">
             <tr>
               <th className="px-4 py-3 font-semibold">ID</th>

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { productById, products, scopeOf, units } from "@/data/bus";
-import { peers } from "@/data/peers";
+import { peers, peersInScope } from "@/data/peers";
 import { GuideTray } from "@/components/guide";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -217,7 +217,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className={cn(collapsed && "md:hidden")}>Contact</span>
             </Link>
             <p className={cn("px-2 pt-2 text-xs text-faint", collapsed && "md:hidden")}>
-              US market. {peers.length} peers.
+              US market. {peersInScope("all").length} active peers.
             </p>
             <Link to="/runs" className={cn("block px-2 pt-1 text-sm font-semibold text-link", collapsed && "md:hidden")}>
               Run a live Glance
@@ -237,7 +237,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           </div>
-          <main className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-10">{children}</main>
+          <main key={path} className="mx-auto w-full max-w-5xl overflow-x-hidden px-5 py-8 md:px-10 md:py-10">{children}</main>
           <GuideTray />
         </div>
       </div>

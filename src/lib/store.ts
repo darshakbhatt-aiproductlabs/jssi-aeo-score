@@ -3,6 +3,7 @@ import type { Bu, Scope } from "@/data/bus";
 import type { Intent, PromptRow } from "@/data/prompts";
 import { DEFAULT_MODEL, modelById, type PlanId } from "@/lib/engines";
 import type { Fan } from "@/lib/fan";
+import type { Evaluation } from "@/lib/judge";
 import type { Score } from "@/lib/score";
 
 export const DESK_ADMIN = "darshakbhatt94@gmail.com";
@@ -81,6 +82,9 @@ export type AnswerRow = {
   moment?: string;
   persona?: string;
   read?: "primary" | "second";
+  pass?: number;
+  turn?: 1 | 2;
+  judge?: Evaluation;
   fan?: Fan;
 } & Score;
 
@@ -102,6 +106,8 @@ export type Composer = {
   plan: PlanId;
   filters: RunFilters;
   second: boolean;
+  repeat: boolean;
+  follow: boolean;
   modelA: string;
   modelB: string;
 };
@@ -138,6 +144,8 @@ const emptyComposer: Composer = {
   plan: "glance",
   filters: emptyFilters,
   second: false,
+  repeat: false,
+  follow: false,
   modelA: "",
   modelB: "",
 };
@@ -195,6 +203,7 @@ type State = {
   clearDesk: () => void;
   setModel: (model: string) => void;
   deleteRun: (id: string) => void;
+  importRuns: (incoming: Analysis[]) => number;
   record: (email: string, action: AuditAction, detail: string) => void;
   setTask: (question: string, state: "open" | "drafted" | "live") => void;
   clearRuns: () => void;
@@ -294,6 +303,15 @@ export const useApp = create<State>((set, get) => ({
     const runs = get().runs.filter((run) => run.id !== id);
     set({ runs, openRunId: get().openRunId === id ? (runs[0]?.id ?? null) : get().openRunId });
     persist(get());
+  },
+  importRuns: (incoming) => {
+    const seen = new Set(get().runs.map((run) => run.id));
+    const fresh = incoming.filter((run) => run?.id && Array.isArray(run.rows) && !seen.has(run.id));
+    if (!fresh.length) return 0;
+    const runs = [...fresh, ...get().runs].slice(0, 24);
+    set({ runs, openRunId: fresh[0].id });
+    persist(get());
+    return fresh.length;
   },
   record: (email, action, detail) => {
     const event: AuditEvent = {

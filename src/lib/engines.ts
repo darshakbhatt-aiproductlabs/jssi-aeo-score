@@ -1,5 +1,6 @@
-export type EngineId = "openai" | "gemini" | "grok" | "claude" | "perplexity";
+export type EngineId = "openai" | "gemini" | "claude" | "perplexity";
 export type PlanId = "glance" | "pulse" | "dossier";
+export type EngineStatus = Record<EngineId, boolean>;
 
 export type EngineDef = {
   id: EngineId;
@@ -12,16 +13,31 @@ export type EngineDef = {
 export const engines: EngineDef[] = [
   { id: "openai", name: "ChatGPT", model: "gpt-6-luna", vendor: "OpenAI", plans: ["glance", "pulse", "dossier"] },
   { id: "gemini", name: "Gemini", model: "gemini-2.5-flash", vendor: "Google", plans: ["pulse", "dossier"] },
-  { id: "grok", name: "Grok", model: "grok-4.5", vendor: "xAI", plans: ["pulse", "dossier"] },
   { id: "claude", name: "Claude", model: "claude-sonnet", vendor: "Anthropic", plans: ["dossier"] },
   { id: "perplexity", name: "Perplexity", model: "sonar-pro", vendor: "Perplexity", plans: ["dossier"] },
 ];
 
 export const plans: { id: PlanId; title: string; engines: EngineId[] }[] = [
   { id: "glance", title: "Glance", engines: ["openai"] },
-  { id: "pulse", title: "Pulse", engines: ["openai", "gemini", "grok"] },
-  { id: "dossier", title: "Dossier", engines: ["openai", "gemini", "grok", "claude", "perplexity"] },
+  { id: "pulse", title: "Pulse", engines: ["openai", "gemini"] },
+  { id: "dossier", title: "Dossier", engines: ["openai", "gemini", "perplexity", "claude"] },
 ];
+
+export function planBadge(id: PlanId, keys: EngineStatus | null) {
+  if (!keys) return "Checking";
+  if (id === "glance") return keys.openai ? "Live" : "OpenAI key missing";
+  if (id === "pulse") {
+    if (keys.openai && keys.gemini) return "Live";
+    if (!keys.openai && !keys.gemini) return "OpenAI and Gemini keys missing";
+    return keys.gemini ? "OpenAI key missing" : "Gemini key missing";
+  }
+  return keys.openai && keys.gemini && keys.claude && keys.perplexity ? "Live" : "Not connected";
+}
+
+export function engineLine(keys: EngineStatus | null) {
+  if (!keys) return "Checking which keys are on this server.";
+  return `Glance: ${planBadge("glance", keys)}. Pulse: ${planBadge("pulse", keys)}. Dossier: ${planBadge("dossier", keys)}.`;
+}
 
 /** Current OpenAI text models, from the API models page. Prices are USD per 1M tokens. Not a full catalog. */
 export const openaiModels: { id: string; label: string; input: number; output: number }[] = [

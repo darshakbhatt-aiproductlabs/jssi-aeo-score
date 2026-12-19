@@ -1,5 +1,7 @@
 import type { Analysis, AnswerRow } from "@/lib/store";
 import { peers } from "@/data/peers";
+import { brandAt, brandTest, brandToken } from "@/lib/brands";
+import { isOwned } from "@/lib/owned";
 import { sourceKind } from "@/lib/score";
 import { analyzeRun, type Intel } from "@/lib/intelligence";
 
@@ -47,7 +49,7 @@ export type Play = {
   steps: string[];
   sources: { host: string; kind: string; url: string; rank: number }[];
   yourRank: number | null;
-  ahead: { host: string; kind: string; rank: number }[];
+  ahead: { host: string; kind: string; url: string; rank: number }[];
   url: string;
   needle: string;
 };
@@ -99,7 +101,6 @@ export type Report = {
 };
 
 const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
-const STOP = new Set(["program", "service", "services", "aviation", "maintenance", "engine", "engines", "parts", "financial", "international", "executive", "aircraft", "assurance", "cost", "group", "care", "technical", "institute", "universal", "training", "school", "university"]);
 
 const BANDS: { label: string; weight: number; intents: string[] }[] = [
   { label: "Compare — who should I choose", weight: 4, intents: ["Compare"] },
@@ -111,7 +112,7 @@ const BANDS: { label: string; weight: number; intents: string[] }[] = [
 type Brand = { name: string; test: (text: string) => boolean };
 
 export function buildReport(run: Analysis, unitLabel: string): Report {
-  const rows = run.rows.filter((row) => row.read !== "second");
+  const rows = run.rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
   const second = run.rows.filter((row) => row.read === "second");
   const brands = brandsFor(run);
   const perQuestion = rows.map((row) => readQuestion(row, brands));
@@ -134,7 +135,7 @@ export function buildReport(run: Analysis, unitLabel: string): Report {
   const peersNext = peerNotes(others, perQuestion, n);
   const domains = domainCounts(rows);
   const ownedUrls = rows.flatMap((row) =>
-    row.sources.filter((url) => /jetsupport\.com|jssi\.com/i.test(url)).map((url) => ({ url, question: row.text })),
+    row.sources.filter((url) => isOwned(url)).map((url) => ({ url, question: row.text })),
   );
   const articles = losses.slice(0, 5).map((loss) => ({
     title: articleTitle(loss.text),
@@ -228,22 +229,7 @@ function brandsFor(run: Analysis): Brand[] {
 }
 
 function matcher(name: string) {
-  const full = name.trim();
-  if (full.length >= 2 && full.length < 5) {
-    const safe = full.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`\\b${safe}\\b`, "i");
-    return (text: string) => re.test(text);
-  }
-  const tokens = full
-    .split(/[^A-Za-z0-9&]+/)
-    .map((part) => part.trim())
-    .filter((part) => part.length >= 5 && !STOP.has(part.toLowerCase()));
-  if (full.length < 5 && tokens.length === 0) return null;
-  return (text: string) => {
-    const hay = text.toLowerCase();
-    if (full.length >= 5 && hay.includes(full.toLowerCase())) return true;
-    return tokens.some((token) => hay.includes(token.toLowerCase()));
-  };
+  return brandTest(name);
 }
 
 function shortName(name: string) {
@@ -270,17 +256,14 @@ function readQuestion(row: AnswerRow, brands: Brand[]) {
 }
 
 function recommended(text: string, name: string) {
-  const token = name.split(/[^A-Za-z0-9]+/).find((part) => part.length >= 4) ?? name;
-  const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const rec = new RegExp(`(?:recommend|i(?:'d| would) (?:choose|go with)|best (?:choice|option)|clear(?:est)? (?:choice|winner))[^\\n]{0,80}\\b${safe}`, "i");
-  const after = new RegExp(`\\b${safe}[^\\n]{0,60}\\b(?:is the better|is the strongest|wins|is preferable|stands out)`, "i");
+  const token = brandToken(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rec = new RegExp(`(?:recommend|i(?:'d| would) (?:choose|go with)|best (?:choice|option)|clear(?:est)? (?:choice|winner))[^\\n]{0,80}\\b${token}`, "i");
+  const after = new RegExp(`\\b${token}[^\\n]{0,60}\\b(?:is the better|is the strongest|wins|is preferable|stands out)`, "i");
   return rec.test(text) || after.test(text);
 }
 
 function indexOfBrand(text: string, name: string) {
-  const token = name.split(/[^A-Za-z0-9]+/).find((part) => part.length >= 4) ?? name;
-  const at = text.toLowerCase().indexOf(token.toLowerCase());
-  return at < 0 ? 9999 : at;
+  return brandAt(text, name);
 }
 
 function scoreBrands(
@@ -425,7 +408,7 @@ function buildPlays(rows: AnswerRow[], claims: Intel["claims"]): Play[] {
       steps: playSteps(row, ahead, yourRank),
       sources,
       yourRank,
-      ahead: ahead.map((seat) => ({ host: seat.host, kind: seat.kind, rank: seat.rank })),
+      ahead: ahead.map((seat) => ({ host: seat.host, kind: seat.kind, url: seat.url, rank: seat.rank })),
       url: `https://jetsupport.com/answers/${slug(row.text)}`,
       needle: mustSay(row).slice(0, 90),
     });
@@ -469,13 +452,12 @@ function playSteps(row: AnswerRow, ahead: Play["sources"], yourRank: number | nu
     `Publish one page. Title it with the question, word for word: “${title}”.`,
     `The first paragraph has to say this, and nothing softer: ${line}`,
     ahead.length
-      ? `On this question the model kept these pages, in this order: ${ahead.map((seat) => `${seat.rank}. ${seat.host} (${seat.kind}) ${seat.url}`).join(" · ")}. A source is a page the model searched and chose to attach. It is not a link you bought. They trump you because they already answered this wording.`
+      ? `On this question the model kept these pages, in this order: ${ahead.map((seat) => `${seat.rank}. ${seat.host} (${seat.kind}) ${seat.url}`).join(" · ")}. A source is a page the model searched and chose to attach. It is not a link you bought.`
       : "No URL was attached. There is no host to chase and no backlink that fixes it. The page is the whole job.",
     yourRank
-      ? `jetsupport.com is already source rank ${yourRank}. The next run should move it ahead of ${ahead[0]?.host ?? "the page in front"}.`
-      : "jetsupport.com has no source rank on this question. You were not in the set the model kept.",
-    "Add that page as one line in https://jetsupport.com/llms.txt. Models look for llms.txt, not llm.txt. The file only points at the page. It does not answer the question.",
-    "Re-run this exact question. It is done only when jetsupport.com is attached and the first paragraph above is in the answer.",
+      ? `An owned page is already source rank ${yourRank}. The next run should move it ahead of ${ahead[0]?.host ?? "the page in front"}.`
+      : "No owned page was in the set the model kept.",
+    "Re-run this exact question. It is done only when an owned URL is attached and the first paragraph above is in the answer.",
   ];
 }
 

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { isOwned } from "@/lib/owned";
 
 export const probeSite = createServerFn({ method: "GET" }).handler(async () => {
   const targets = ["https://jetsupport.com/llms.txt", "https://www.jetsupport.com/llms.txt", "https://jetsupport.com/llm.txt"];
@@ -49,12 +50,7 @@ export const probePages = createServerFn({ method: "POST" })
   });
 
 function allowed(url: string) {
-  try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    return host === "jetsupport.com";
-  } catch {
-    return false;
-  }
+  return isOwned(url) && safePublic(url);
 }
 
 async function lookup(url: string) {
@@ -83,4 +79,89 @@ function botState(text: string, bot: string): "blocked" | "allowed" | "not named
   if (!rule) return "not named";
   if (/disallow:\s*\/\s*$/im.test(rule) && !/allow:\s*\//i.test(rule)) return "blocked";
   return block ? "allowed" : "not named";
+}
+
+const SITEMAPS = ["https://jetsupport.com/sitemap.xml", "https://traxxall.com/sitemap.xml", "https://conklindd.com/sitemap.xml"];
+let cachedLocs: { url: string; words: Set<string> }[] | null = null;
+
+export const matchPages = createServerFn({ method: "POST" })
+  .validator((input: { questions?: string[] }) => ({
+    questions: (input.questions ?? []).slice(0, 12).map((q) => String(q).slice(0, 240)),
+  }))
+  .handler(async ({ data }) => {
+    const locs = await loadLocs();
+    return {
+      matches: data.questions.map((question) => {
+        const words = wordsOf(question);
+        let best: { url: string; score: number } | null = null;
+        for (const loc of locs) {
+          let score = 0;
+          for (const word of words) if (loc.words.has(word)) score += 1;
+          if (!best || score > best.score) best = { url: loc.url, score };
+        }
+        const hit = best && best.score >= 2 ? best.url : null;
+        return { question, url: hit, label: hit ? `Update existing page: ${hit}` : "Create new page" };
+      }),
+    };
+  });
+
+export const comparePages = createServerFn({ method: "POST" })
+  .validator((input: { theirs?: string; ours?: string }) => ({
+    theirs: String(input.theirs ?? ""),
+    ours: String(input.ours ?? ""),
+  }))
+  .handler(async ({ data }) => {
+    if (!safePublic(data.theirs) || !safePublic(data.ours)) return { ok: false as const, error: "Only public https pages can be compared." };
+    const [theirs, ours] = await Promise.all([readText(data.theirs), readText(data.ours)]);
+    if (!theirs || !ours) return { ok: false as const, error: "One of the pages did not return HTML." };
+    return { ok: true as const, theirs: signals(theirs), ours: signals(ours), theirUrl: data.theirs, ourUrl: data.ours };
+  });
+
+async function loadLocs() {
+  if (cachedLocs) return cachedLocs;
+  const lists = await Promise.all(SITEMAPS.map(async (url) => locsFrom(await readText(url))));
+  const locs = lists.flat().slice(0, 400);
+  if (locs.length) cachedLocs = locs;
+  return locs;
+}
+
+function locsFrom(xml: string) {
+  return [...xml.matchAll(/<loc>([^<]+)<\/loc>/gi)].map((match) => {
+    const url = match[1].trim();
+    return { url, words: wordsOf(url) };
+  });
+}
+
+function wordsOf(value: string) {
+  return new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3 && !["https", "http", "www", "html", "with", "from", "that", "this"].includes(word)));
+}
+
+function safePublic(url: string) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
+    if (/^(10\.|127\.|0\.0\.0\.0|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function signals(html: string) {
+  const text = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const words = text.split(" ").filter(Boolean);
+  const first = words.slice(0, 100).join(" ");
+  return {
+    words: words.length,
+    direct: first.length > 40,
+    table: /<table/i.test(html),
+    list: /<ul|<ol/i.test(html),
+    faq: /faq/i.test(html),
+    dated: /dateModified|datetime=|20(2[4-9]|3\d)/i.test(html),
+    schema: /FAQPage|Product|Organization/i.test(html),
+    tip: /tip[\s-]*to[\s-]*tail/i.test(text),
+    transfer: /transfer/i.test(first),
+  };
 }

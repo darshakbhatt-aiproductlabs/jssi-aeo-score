@@ -6,6 +6,8 @@ import { promptsFor } from "@/data/prompts";
 import { chainCoverage, fieldSplit, movement } from "@/lib/field";
 import { buildReport } from "@/lib/report";
 import { probeAccess, probePages } from "@/lib/site.functions";
+import { engineStatus } from "@/lib/desk.functions";
+import { engineLine, planBadge, type EngineStatus } from "@/lib/engines";
 import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/_app/next")({
@@ -18,7 +20,9 @@ const now = [
   ["The chain", "Conklin, then financing, then the program, then tracking, then the part. Each question is tagged with that moment and that person."],
   ["One question, one page", "The action names the question, the hosts that outrank jetsupport.com, and the sentence the page has to say."],
   ["Two models", "The same question can be asked of a second ChatGPT model. A split is shown side by side and is not briefed as the market."],
-  ["llms.txt", "Each report checks whether jetsupport.com/llms.txt exists. The file models look for is llms.txt, not llm.txt."],
+  ["llms.txt", "One check, on the report, for https://jetsupport.com/llms.txt. It is not a step on every page."],
+  ["Page against page", "What to do next matches a losing question to a real sitemap URL, or says to create a new page. It can compare the winning URL with yours: first 100 words, table, list, FAQ, date, schema, Tip-to-Tail, and transfer."],
+  ["Owned domains", "A citation on jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com counts as owned. The exact domain is still shown."],
 ];
 
 const refused = [
@@ -30,16 +34,16 @@ const refused = [
 
 const later: { feature: string; from: string; service: string; why: string }[] = [
   {
-    feature: "The same question on Gemini, Grok, Claude and Perplexity",
+    feature: "The same question on Gemini, Claude and Perplexity",
     from: "AthenaHQ, Wintraction, RankinLLM, SE Visible",
-    service: "Google AI Studio or Vertex key, xAI API key, Anthropic API key, Perplexity API key. All called with a United States locale.",
-    why: "Only the OpenAI key is on the server. A second ChatGPT model is not a second engine. Pulse and Dossier stay closed until these four keys exist.",
+    service: "Google AI Studio or Vertex key, Anthropic API key, Perplexity API key. All called with a United States locale.",
+    why: "",
   },
   {
     feature: "Google AI Overviews and AI Mode",
     from: "Ahrefs Brand Radar, Semrush, SE Ranking",
     service: "A SERP provider, not an LLM key. DataForSEO or SerpAPI, United States, with the AI Overview and AI Mode endpoints.",
-    why: "Those answers appear inside Google, not inside ChatGPT. The OpenAI key cannot see them.",
+    why: "Those answers appear inside Google, not inside ChatGPT. An LLM key cannot see them.",
   },
   {
     feature: "The same pack, every week, stored for the team",
@@ -48,16 +52,10 @@ const later: { feature: string; from: string; service: string; why: string }[] =
     why: "Movement between two runs already works on this machine. A week-over-week line for the whole team needs a store that is not local.",
   },
   {
-    feature: "Open a rival page and read why it won",
-    from: "Athena Citation Engine and Oracle",
-    service: "No new vendor for our own domain. That check is already on this page. Reading the rival page that outranked us is a fetch of someone else’s site, and it needs a decision that we are allowed to store that copy.",
-    why: "The desk now says whether the jetsupport.com address exists and whether the required sentence is on it. It still does not open the host that beat you.",
-  },
-  {
     feature: "Which cited domains we could earn a mention on",
     from: "Ahrefs web visibility, SE Visible source gaps",
     service: "Ahrefs API or Semrush API: referring domains and the pages that already mention the peer.",
-    why: "We know which host the model kept. We do not know whether that host already links to a peer, or whether a journalist there would take a dated comparison.",
+    why: "The winning URL is already listed. This desk does not know whether that host already links to a peer, or whether a journalist there would take a dated comparison.",
   },
   {
     feature: "Visits that actually came from an assistant",
@@ -66,6 +64,18 @@ const later: { feature: string; from: string; service: string; why: string }[] =
     why: "A citation is not a visit. Until GA4 is connected, the desk cannot say whether a gained URL produced a session.",
   },
 ];
+
+function engineNote(keys: EngineStatus | null) {
+  if (!keys) return "Checking which keys are on this server.";
+  const missing = [
+    !keys.gemini && "Gemini",
+    !keys.claude && "Claude",
+    !keys.perplexity && "Perplexity",
+  ].filter(Boolean);
+  if (!keys.openai) return `${engineLine(keys)} Glance cannot run until an OpenAI key is set.`;
+  if (!missing.length) return `${engineLine(keys)} Those keys are on the server. This desk still calls ChatGPT only.`;
+  return `${engineLine(keys)} ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not on this server. A second ChatGPT model is not a second engine.`;
+}
 
 function pageLine(proof: Record<string, { live: boolean; says: boolean; status: number }> | "checking", url: string, wantSentence: boolean) {
   if (proof === "checking") return "Checking jetsupport.com.";
@@ -81,6 +91,10 @@ function NextPage() {
   const tasks = useApp((s) => s.tasks);
   const setTask = useApp((s) => s.setTask);
   const setOpenRun = useApp((s) => s.setOpenRun);
+  const [keys, setKeys] = useState<EngineStatus | null>(null);
+  useEffect(() => {
+    engineStatus().then(setKeys);
+  }, []);
   const unitRuns = runs.filter((run) => run.bu === bu && run.rows.some((row) => row.read !== "second"));
   const latest = unitRuns[0];
   const previous = unitRuns[1];
@@ -186,7 +200,7 @@ function NextPage() {
             </article>
           </div>
         )}
-        <ol className="mt-4 grid gap-2 md:grid-cols-5">
+        <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {cover.map((step, index) => (
             <li key={step.id} className="border border-line px-3 py-2 text-sm">
               <span className="text-xs text-faint">{index + 1}</span>
@@ -285,14 +299,16 @@ function NextPage() {
 
       <section className="mt-4 border border-line bg-card p-5">
         <h2 className="font-serif text-2xl">Phase 2 needs another service</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">None of these run today. Adding the key, or the vendor, is the work. The desk should not pretend a second ChatGPT model is Gemini.</p>
+        <p className="mt-1 max-w-3xl text-sm text-muted">
+          Glance: {planBadge("glance", keys)}. Pulse: {planBadge("pulse", keys)}. Dossier: {planBadge("dossier", keys)}. A second ChatGPT model is not a second engine. Google AI Overviews need a search vendor.
+        </p>
         <div className="mt-4 space-y-4">
           {later.map((item) => (
             <article key={item.feature} className="border border-line p-4">
               <h3 className="font-semibold text-navy">{item.feature}</h3>
               <p className="mt-1 text-xs tracking-wide text-faint">{item.from}</p>
               <p className="mt-2 text-sm"><span className="font-semibold">Service.</span> {item.service}</p>
-              <p className="mt-1 text-sm text-muted">{item.why}</p>
+              <p className="mt-1 text-sm text-muted">{item.feature.startsWith("The same question") ? engineNote(keys) : item.why}</p>
             </article>
           ))}
         </div>

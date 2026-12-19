@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { engineStatus, unlockDesk } from "@/lib/desk.functions";
-import { engines, modelById, openaiModels, type EngineId } from "@/lib/engines";
+import { engines, modelById, openaiModels, type EngineStatus } from "@/lib/engines";
 import { DESK_ADMIN, useApp } from "@/lib/store";
 import { GuideButton } from "@/components/guide";
 
@@ -22,7 +22,7 @@ function SettingsPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [keys, setKeys] = useState<Record<EngineId, boolean> | null>(null);
+  const [keys, setKeys] = useState<EngineStatus | null>(null);
 
   useEffect(() => {
     engineStatus().then(setKeys);
@@ -131,7 +131,7 @@ function SettingsPage() {
 
         <article className="border border-line bg-card p-5">
           <h2 className="font-serif text-2xl">Engines</h2>
-          <p className="mt-2 text-sm text-muted">Glance is OpenAI only. Pulse is OpenAI, Gemini and Grok. Dossier is Pulse plus Perplexity and Claude.</p>
+          <p className="mt-2 text-sm text-muted">Glance is ChatGPT. Pulse is ChatGPT and Gemini. Dossier adds Perplexity and Claude. A key on this list is configured. It is not yet a second live call.</p>
           <ul className="mt-4 divide-y divide-line">
             {engines.map((engine) => {
               const on = Boolean(keys?.[engine.id]);

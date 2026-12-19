@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { productById, scopeOf } from "@/data/bus";
 import { confirmDesk } from "@/lib/desk.functions";
-import { gapWord } from "@/lib/fan";
+import { sampleGlance } from "@/lib/sample";
+import { gapWord, roleWord, stabilityOf } from "@/lib/fan";
 import { sourceKind } from "@/lib/score";
 import { GuideButton } from "@/components/guide";
 import { ReportView } from "@/components/report-view";
@@ -22,12 +23,61 @@ function ResultsPage() {
   const deskEmail = useApp((s) => s.deskEmail);
   const deskToken = useApp((s) => s.deskToken);
   const deleteRun = useApp((s) => s.deleteRun);
+  const importRuns = useApp((s) => s.importRuns);
   const record = useApp((s) => s.record);
-  const active = runs.find((r) => r.id === openRunId) ?? runs[0] ?? null;
+  const [showSample, setShowSample] = useState(true);
+  const showingSample = runs.length === 0 && showSample;
+  const active = showingSample ? sampleGlance : (runs.find((r) => r.id === openRunId) ?? runs[0] ?? null);
   const [tab, setTab] = useState<Tab>("executive");
   const [password, setPassword] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [fileNote, setFileNote] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function exportRuns() {
+    const payload = { kind: "jssi-aeo-runs", version: 1, runs };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "jssi-aeo-runs.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setFileNote(runs.length ? `Exported ${runs.length} run${runs.length === 1 ? "" : "s"}.` : "Nothing stored yet. The sample is not exported.");
+  }
+
+  async function onImport(file: File) {
+    setFileNote("");
+    if (file.size > 2_000_000) {
+      setFileNote("That file is too large.");
+      return;
+    }
+    try {
+      const parsed = JSON.parse(await file.text()) as unknown;
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === "object" && Array.isArray((parsed as { runs?: unknown }).runs)
+          ? (parsed as { runs: unknown[] }).runs
+          : parsed && typeof parsed === "object" && "rows" in parsed
+            ? [parsed]
+            : null;
+      if (!list) {
+        setFileNote("That file is not a run export.");
+        return;
+      }
+      const clean = list.filter(isRun).slice(0, 24);
+      if (!clean.length) {
+        setFileNote("No runs in that file.");
+        return;
+      }
+      const added = importRuns(clean);
+      setFileNote(added ? `Imported ${added} run${added === 1 ? "" : "s"}.` : "Those runs are already on this desk.");
+      if (added && deskEmail) record(deskEmail, "run", `Imported ${added} runs`);
+    } catch {
+      setFileNote("That file could not be read.");
+    }
+  }
 
   return (
     <div>
@@ -39,17 +89,40 @@ function ResultsPage() {
       <p className="mt-3 max-w-2xl leading-relaxed">
         Each Glance is a row. It opens on the work: the questions to publish, then the score. Matrix, answers, and sources are the raw record.
       </p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" className="border border-line bg-card px-3 py-2 text-sm font-semibold" onClick={exportRuns}>
+          Export JSON
+        </button>
+        <button type="button" className="border border-line bg-card px-3 py-2 text-sm font-semibold" onClick={() => fileRef.current?.click()}>
+          Import JSON
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void onImport(file);
+          }}
+        />
+        {fileNote && <p className="text-sm text-muted">{fileNote}</p>}
+      </div>
 
-      {runs.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-line bg-card p-6">
-          <h2 className="font-serif text-2xl">No live run yet</h2>
-          <p className="mt-2 text-sm text-muted">The dashboard is still showing the sample picture. A Glance writes the first row here.</p>
-          <Link to="/runs" className="mt-4 inline-block bg-cta px-4 py-2 text-sm font-semibold text-navy">
-            Start a Glance
-          </Link>
+      {runs.length === 0 && (
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-muted">{showSample ? "Sample Glance is read-only. It is not a live run." : "The sample is hidden."}</p>
+          <button className="border border-line px-3 py-2 text-sm font-semibold" onClick={() => setShowSample((value) => !value)}>
+            {showSample ? "Hide sample" : "Load sample run"}
+          </button>
+          <Link to="/runs" className="bg-cta px-4 py-2 text-sm font-semibold text-navy">Start a Glance</Link>
         </div>
-      ) : (
+      )}
+
+      {active && (
         <>
+          {showingSample && <p className="mt-4 text-xs font-semibold tracking-wide text-brass">Sample · Read-only</p>}
           <div className="mt-6 overflow-hidden rounded-2xl border border-line bg-card">
             <table className="w-full text-left text-sm">
               <thead className="text-xs tracking-wide text-faint">
@@ -63,7 +136,7 @@ function ResultsPage() {
                 </tr>
               </thead>
               <tbody>
-                {runs.map((run) => (
+                {(showingSample ? [sampleGlance] : runs).map((run) => (
                   <tr
                     key={run.id}
                     onClick={() => setOpenRun(run.id)}
@@ -82,7 +155,7 @@ function ResultsPage() {
               </tbody>
             </table>
           </div>
-          {active && deskEmail && (
+          {active && !showingSample && deskEmail && (
             <form
               className="mt-3 flex flex-wrap items-end gap-2 border border-line bg-card p-4"
               onSubmit={async (e) => {
@@ -156,7 +229,10 @@ function Progress({ run }: { run: Analysis }) {
 }
 
 function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: Tab) => void }) {
-  const sources = run.rows.flatMap((r) => r.sources.map((url) => ({ url, prompt: r.text })));
+  const sources = run.rows.flatMap((r) => {
+    const cites = r.fan?.cites?.length ? r.fan.cites : r.sources.map((url) => ({ url, title: "", role: undefined as string | undefined }));
+    return cites.map((cite) => ({ url: cite.url, role: cite.role, prompt: r.text, engine: r.engine }));
+  });
   const tabs: { id: Tab; label: string }[] = [
     { id: "executive", label: "Executive" },
     { id: "detailed", label: "Detailed" },
@@ -181,7 +257,15 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
       </div>
 
       {tab === "matrix" && (
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-card">
+        <div className="mt-4 space-y-3">
+          {stabilityOf(run.rows).length > 0 && (
+            <ul className="border border-line bg-card p-4 text-sm">
+              {stabilityOf(run.rows).map((row) => (
+                <li key={row.text}>Cited {row.cited}/{row.n} · Named {row.named}/{row.n} · First pick {row.first}/{row.n} — {row.text}</li>
+              ))}
+            </ul>
+          )}
+          <div className="overflow-x-auto rounded-2xl border border-line bg-card">
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="text-xs tracking-wide text-faint">
               <tr>
@@ -195,12 +279,17 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
             </thead>
             <tbody>
               {run.rows.map((r) => (
-                <tr key={`${r.promptId}-${r.read ?? "primary"}`} className="border-t border-line">
+                <tr key={`${r.promptId}-${r.read ?? "primary"}-${r.pass ?? 1}-${r.turn ?? 1}`} className="border-t border-line">
                   <td className="px-4 py-3">
                     {r.text}
-                    {r.asr && <span className="ml-2 text-xs text-brass">ASR</span>}
+                    <span className="mt-1 block text-xs text-muted">
+                      {r.engine}
+                      {(r.pass ?? 1) > 1 ? ` · pass ${r.pass}` : ""}
+                      {r.turn === 2 ? " · turn 2" : ""}
+                    </span>
+                    {r.asr && <span className="text-xs text-brass">ASR</span>}
                   </td>
-                  <td className="px-4 py-3">{r.fan ? gapWord(r.fan.gap) : r.missing ? "Missing" : r.cited ? "Cited" : r.named ? "Named" : "—"}</td>
+                  <td className="px-4 py-3">{r.fan ? gapWord(r.fan.gap) : r.missing ? "Missing" : r.cited ? "Cited" : r.named ? "Named" : "—"}{r.fan?.form === "inline" ? " · inline" : r.fan?.form === "unlinked" ? " · unlinked" : ""}{r.turn === 2 ? " · turn 2" : ""}</td>
                   <td className="px-4 py-3">{mark(r.cited)}</td>
                   <td className="px-4 py-3">{mark(r.named)}</td>
                   <td className="px-4 py-3">{mark(r.firstPick)}</td>
@@ -209,13 +298,14 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {tab === "answers" && (
         <div className="mt-4 space-y-3">
           {run.rows.map((r) => (
-            <article key={`${r.promptId}-${r.read ?? "primary"}`} className="rounded-2xl border border-line bg-card p-5">
+            <article key={`${r.promptId}-${r.read ?? "primary"}-${r.pass ?? 1}-${r.turn ?? 1}`} className="rounded-2xl border border-line bg-card p-5">
               <p className="text-xs font-semibold tracking-wide text-faint">
                 {r.intent} · {r.engine}
                 {r.fan ? ` · ${gapWord(r.fan.gap)}` : ""}
@@ -242,9 +332,9 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
             <ul>
               {sources.map((s, i) => (
                 <li key={`${s.url}-${i}`} className="border-b border-line px-4 py-3 last:border-0">
-                  <div className="text-xs font-semibold text-link">{sourceKind(s.url)}</div>
+                  <div className="text-xs font-semibold text-link">{sourceKind(s.url)}{s.role ? ` · ${roleWord(s.role)}` : ""}</div>
                   <div className="text-sm break-all">{s.url}</div>
-                  <div className="text-xs text-muted">{s.prompt}</div>
+                  <div className="text-xs text-muted">{s.engine} · {s.prompt}</div>
                 </li>
               ))}
             </ul>
@@ -261,4 +351,10 @@ function RunDetail({ run, tab, setTab }: { run: Analysis; tab: Tab; setTab: (t: 
 
 function mark(on: boolean) {
   return <span className={on ? "font-semibold text-pine" : "text-faint"}>{on ? "Yes" : "—"}</span>;
+}
+
+function isRun(value: unknown): value is Analysis {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Analysis;
+  return typeof row.id === "string" && typeof row.createdAt === "string" && Array.isArray(row.rows);
 }

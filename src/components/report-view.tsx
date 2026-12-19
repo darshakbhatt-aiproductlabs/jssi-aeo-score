@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { buildReport, type Report } from "@/lib/report";
-import { fanBoard, gapWord } from "@/lib/fan";
+import { fanBoard, gapWord, stabilityOf } from "@/lib/fan";
 import type { JobBoard } from "@/lib/intelligence";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
-import { probeSite } from "@/lib/site.functions";
+import { comparePages, matchPages, probeSite } from "@/lib/site.functions";
 import { GuideButton } from "@/components/guide";
 import type { Analysis, GuideTopic } from "@/lib/store";
 
@@ -79,7 +79,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               <p className="mt-2 text-sm leading-relaxed">{play.reason}</p>
               {play.ahead.length > 0 && (
                 <p className="mt-2 text-sm">
-                  Trumps you here: {play.ahead.map((seat) => `${seat.host} (source rank ${seat.rank}, ${seat.kind})`).join("; ")}.
+                  Trumps you here: {play.ahead.map((seat) => `${seat.rank}. ${seat.host} (${seat.kind}) ${seat.url}`).join("; ")}.
                 </p>
               )}
               <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
@@ -87,11 +87,23 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
                   <li key={step}>{step}</li>
                 ))}
               </ol>
+              <PageDiff theirs={play.ahead[0]?.url} question={play.question} fallback={play.url} />
             </article>
           ))}
           {report.plays.length === 0 && <p className="text-sm text-muted">No question in this run needs a page. jetsupport.com was source rank 1 where it was the answer.</p>}
         </div>
       </Panel>
+
+      {stabilityOf(run.rows).length > 0 && (
+        <section className="border border-line bg-card p-5">
+          <h2 className="font-serif text-2xl">Stability</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {stabilityOf(run.rows).map((row) => (
+              <li key={row.text}>Cited {row.cited}/{row.n} · Named {row.named}/{row.n} · First pick {row.first}/{row.n}. {row.text}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Panel
         title="Buyer jobs"
@@ -203,7 +215,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
       </>
       )}
 
-      <Panel title="Scoreboard" topic="scoreboard" chart={<ScoreChart report={report} />}>
+      <Panel title="Scoreboard" topic="scoreboard" chart={<><ScoreChart report={report} /><RoleLine run={run} /></>}>
         <p className="font-serif text-2xl text-navy">{report.narrative}</p>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
           <Kpi label="Share of voice" value={`${report.share}%`} />
@@ -567,7 +579,7 @@ function FanDetail({ run, limit }: { run: Analysis; limit: number }) {
     <div className="space-y-4 text-sm">
       {board.hitlist.length > 0 && (
         <p>
-          Cited instead of you: {board.hitlist.map((item) => `${item.host} (${item.kind}, ${item.n})`).join("; ")}.
+          Cited instead of you: {board.hitlist.map((item) => `${item.kind}: ${item.url}`).join("; ")}.
         </p>
       )}
       <ul className="space-y-3">
@@ -575,12 +587,105 @@ function FanDetail({ run, limit }: { run: Analysis; limit: number }) {
           <li key={row.question} className="border-t border-line pt-3">
             <p className="font-semibold text-navy">{row.question}</p>
             <p className="mt-1 text-muted">{gapWord(row.gap)} · {row.form === "inline" ? "Inline link" : row.form === "unlinked" ? "Unlinked mention" : "No mention"}</p>
+            {row.cites.length > 0 && (
+              <ul className="mt-1 space-y-1">
+                {row.cites.map((cite) => (
+                  <li key={cite.url} className="break-all">{cite.role || "Source"}: {cite.url}</li>
+                ))}
+              </ul>
+            )}
             {row.queries.length > 0 && <p className="mt-1">Searches: {row.queries.join(" · ")}</p>}
             {row.dropped.length > 0 && <p className="mt-1 break-all">Opened and dropped: {row.dropped.join(", ")}</p>}
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+function PageDiff({ theirs, question, fallback }: { theirs?: string; question: string; fallback: string }) {
+  const [ours, setOurs] = useState(fallback);
+  const [note, setNote] = useState("");
+  const [diff, setDiff] = useState<{ theirs: Signal; ours: Signal } | null>(null);
+  useEffect(() => {
+    matchPages({ data: { questions: [question] } }).then((res) => {
+      const hit = res.matches[0];
+      if (hit?.url) setOurs(hit.url);
+      if (hit) setNote(hit.label);
+    }).catch(() => setNote("Create new page"));
+  }, [question]);
+  return (
+    <div className="mt-3 text-sm">
+      <p className="text-muted">{note || "Matching a page on the sitemap."}</p>
+      {ours && <p className="mt-1 break-all text-link">{ours}</p>}
+      {theirs && (
+        <button
+          type="button"
+          className="mt-2 border border-navy px-3 py-1.5 text-sm font-semibold text-navy"
+          onClick={() => {
+            setDiff(null);
+            comparePages({ data: { theirs, ours } }).then((res) => {
+              if (!res.ok) setNote(res.error);
+              else setDiff({ theirs: res.theirs, ours: res.ours });
+            }).catch(() => setNote("The page comparison did not run."));
+          }}
+        >
+          Compare with the page that won
+        </button>
+      )}
+      {diff && (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <SignalCard title="Winning page" signal={diff.theirs} />
+          <SignalCard title="Your page" signal={diff.ours} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SignalCard({ title, signal }: { title: string; signal: Signal }) {
+  const rows = [
+    ["Words", String(signal.words)],
+    ["Answer in the first 100 words", signal.direct ? "Yes" : "No"],
+    ["Table", signal.table ? "Yes" : "No"],
+    ["List", signal.list ? "Yes" : "No"],
+    ["FAQ", signal.faq ? "Yes" : "No"],
+    ["Date", signal.dated ? "Yes" : "No"],
+    ["Schema", signal.schema ? "Yes" : "No"],
+    ["Tip-to-Tail", signal.tip ? "Yes" : "No"],
+    ["Transfer in the opening", signal.transfer ? "Yes" : "No"],
+  ];
+  return (
+    <div className="border border-line p-3">
+      <p className="font-semibold text-navy">{title}</p>
+      <ul className="mt-2 space-y-1">
+        {rows.map(([label, value]) => (
+          <li key={label} className="flex justify-between gap-3"><span>{label}</span><span>{value}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type Signal = { words: number; direct: boolean; table: boolean; list: boolean; faq: boolean; dated: boolean; schema: boolean; tip: boolean; transfer: boolean };
+
+function RoleLine({ run }: { run: Analysis }) {
+  const rows = run.rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
+  let jssi = 0;
+  let rival = 0;
+  let background = 0;
+  for (const row of rows) {
+    for (const cite of row.fan?.cites ?? []) {
+      if (cite.role === "jssi-claim") jssi += 1;
+      else if (cite.role === "rival-claim") rival += 1;
+      else if (cite.role === "background") background += 1;
+    }
+  }
+  if (!jssi && !rival && !background) return null;
+  return (
+    <p className="mt-2 text-xs text-muted">
+      Citation role · JSSI claim {jssi} · Rival claim {rival} · Background {background}. A claim citation is attached to that sentence. Background was read and does not anchor a brand.
+    </p>
   );
 }
 

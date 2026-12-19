@@ -116,14 +116,18 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   "in-run": {
     title: "In this run",
     body: [
-      "The count is every question you selected, not a cap. The cost is an estimate for all of them.",
-      "Run now sends them four at a time. Results opens immediately and the bar fills as each batch comes back.",
+      "The count is every question you selected, not a cap. The cost is an estimate for all of them, including a stability repeat and a follow-up turn.",
+      "Run now sends them four at a time. Stability (3×) and the follow-up turn send one question at a time, because each call is longer. Results opens immediately and the bar fills as each batch comes back.",
+      "Stability check. The same question, three times. The report shows Cited, Named, and First pick as a count out of three. Leave it off unless the question is Compare or Best of. It costs three calls.",
+      "Follow-up. On Compare, Transfer, and Trust only, one extra turn asks whether the money transfers and whether the APU and airframe are covered. Turn 2 is shown apart from the score.",
     ],
   },
   results: {
     title: "Results",
     body: [
       "Each row is one Glance. Open it for the jobs, the two-model compare, and the pages to write.",
+      "With no saved run, Results opens on a Sample Glance. It is read-only. Hide it, or load it again. It cannot be deleted.",
+      "Export JSON downloads the runs on this browser. Import JSON adds them on another desk. The sample is not a run and is not in the file.",
       "Delete asks for the desk password again, and the box is hidden until the desk is unlocked.",
     ],
   },
@@ -200,8 +204,10 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
       "These bars are the first model only. The second model is in Model against model.",
       "First pick. Answers where JSSI was the recommendation.",
       "Named. Answers where JSSI appears. Same thing as In the answer. It is not a recommendation and not a citation.",
-      "Owned URL. Answers that attached jetsupport.com. Same thing as Cited when the page is yours.",
+      "Owned URL. Answers that attached a JSSI domain: jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com. The exact domain is still shown. Same thing as Cited when the page is yours.",
       "Voice. Answers where JSSI was named, cited, or the first pick. Share of voice is that count as a percent of the run.",
+      "Citation role. JSSI claim is attached to a sentence about JSSI or a JSSI company. Rival claim is attached to a competitor. Background was read and does not anchor a brand.",
+      "Stability. When a question was asked three times, Cited, Named, and First pick are shown as a count out of three. One run is not a trend.",
       "Weighted score. Points, not a percent. A compare is 4×, a best-of is 3×, a judgment is 2×, a lookup is 1×. A win on a lookup cannot cover a loss on a compare.",
     ],
   },
@@ -233,7 +239,10 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     body: [
       "Source rank. The order of hosts the model attached on that question. Rank 1 is the first host it kept. It is not a backlink and not a Google rank.",
       "Not a source. jetsupport.com was not attached on that question.",
-      "Ahead. Hosts attached before yours, or instead of yours. The bar height is how many.",
+      "Ahead. Hosts attached before yours, or instead of yours. The bar height is how many. The line names the exact URL, not only the host.",
+      "Update existing page. The question matched a URL already on the jetsupport, Traxxall, or Conklin sitemap. Create new page means nothing close was found.",
+      "Compare with the page that won. A live read of that URL and yours: words, a direct answer in the first 100 words, a table, a list, an FAQ, a date, schema, Tip-to-Tail, and transfer in the opening.",
+      "llms.txt is one check for the site, not a step on every question.",
       "Weight. How much this miss should matter. 4× is a buyer choosing. 1× is a lookup.",
       "Q1. The first question in Detail, not a score.",
     ],
@@ -249,7 +258,7 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   domains: {
     title: "Domain analysis",
     body: [
-      "Owned. jetsupport.com or jssi.com.",
+      "Owned. jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com. The host you see is the one that was cited.",
       "Rival. A peer site: a manufacturer, a tracker, a lender, or another program. They took a source slot a buyer will trust.",
       "Trade. A magazine, such as AIN, Aviation Week, Flying, or BJT.",
       "Other. Everything else: a manual, a marketplace, a forum, a copied PDF.",
@@ -259,7 +268,7 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   owned: {
     title: "Your URLs",
     body: [
-      "Cited you. Answers that attached jetsupport.com or jssi.com.",
+      "Cited you. Answers that attached jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com.",
       "Did not. Answers with no page of yours. The model may still have named JSSI. Named is not cited.",
       "llms.txt. The map at https://jetsupport.com/llms.txt. Models look for that file. llm.txt is not it. The file does not answer the question. The page does.",
     ],
@@ -300,13 +309,14 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   fanout: {
     title: "Retrieved or cited",
     body: [
-      "Cited. jetsupport.com was one of the links inside the answer.",
-      "Read, not cited. The model opened a jetsupport.com page and then left it out. The page was found. The writing did not earn the sentence. Put the direct answer in the first paragraph.",
-      "Never found. jetsupport.com was not in the pages it read. The searches it actually ran are listed under the question. Those are the wordings a page has to rank for.",
-      "Named from memory. JSSI is in the answer, no page of yours was opened, and no link was attached. The model is remembering, not citing.",
-      "No search. This answer did not record a web search. Older runs, and the chat fallback, look like this. Run the question again.",
+      "Cited. An owned domain was one of the links inside the answer: jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com.",
+      "Read, not cited. The model opened an owned page and then left it out. The page was found. The writing did not earn the sentence. Put the direct answer in the first paragraph.",
+      "Never found. An owned page was not in the pages it read. The searches it actually ran are listed under the question. Those are the wordings a page has to rank for.",
+      "Named from memory. JSSI is in the answer, no owned page was opened, and no link was attached. The model is remembering, not citing.",
+      "No search. This answer did not record a web search. A failed search is an error on the run and is not scored. Older runs saved before the search was recorded can still look like this.",
       "Inline. The link sits inside the answer. Unlinked. The name is there and the link is not.",
-      "Hit list. Third-party hosts cited on questions you lost. A trade magazine or a manufacturer page there is an outreach job, not a homepage rewrite. This is OpenAI’s search list, not Google AI Overviews. Gemini, Perplexity, and a browser of the consumer chat are not on this key.",
+      "JSSI claim. The citation is attached to a sentence about JSSI or a JSSI company. Rival claim is attached to a competitor. Background does not anchor a brand.",
+      "Hit list. The exact third-party URL cited when you were not, labeled Trade outreach, Community, OEM fact sheet, or Peer page. Do not try to outrank an OEM fact sheet on the OEM’s own name. This is OpenAI’s search list, not Google AI Overviews.",
     ],
   },
   sources: {
@@ -314,10 +324,11 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     body: [
       "Source. A page the model searched and chose to attach. It is not a backlink on your site.",
       "Rank. The order it kept those pages. Rank 1 is the first host. It is not a Google rank.",
-      "Owned. A URL on jetsupport.com or jssi.com.",
+      "Owned. A URL on jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com.",
       "Rival. An OEM, a tracker, a lender, or another peer site.",
       "Trade. A magazine or news site.",
       "Other. A manual, a marketplace, a forum, or a PDF host.",
+      "JSSI claim, Rival claim, Background. Where that URL sat in the answer. Claim means it was attached to that sentence. Background was listed without anchoring a brand.",
       "Navy is your site, or the tallest host if yours is missing. Blue is the one other host to notice. Gray is the rest.",
     ],
   },
@@ -346,7 +357,7 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     title: "Plans",
     body: [
       "Glance is ChatGPT, and it is the only plan that can run.",
-      "Pulse adds Gemini and Grok. Dossier adds Perplexity and Claude on top of Pulse. Both wait until those keys are on the server.",
+      "Pulse adds Gemini. Dossier adds Perplexity and Claude. Both wait until those keys are on the server. A configured key is not yet a second live call.",
     ],
   },
   phase2: {

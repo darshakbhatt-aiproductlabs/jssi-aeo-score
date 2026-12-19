@@ -99,7 +99,10 @@ function Companies() {
                 <span className="md:col-span-2">
                   {bu === "all" ? (
                     <span className="text-sm text-muted">
-                      {units.filter((u) => !u.retired && p.units[u.id]).length} units
+                      {(() => {
+                        const n = units.filter((u) => !u.retired && p.units[u.id]).length;
+                        return `${n} ${n === 1 ? "unit" : "units"}`;
+                      })()}
                     </span>
                   ) : (
                     <StrengthPill value={p.units[bu]} />

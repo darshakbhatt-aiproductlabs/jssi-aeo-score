@@ -6,7 +6,7 @@ import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
 import { moments, personas, reading } from "@/data/market";
 import { chainCoverage, fieldSplit, movement } from "@/lib/field";
-import { sampleVoice } from "@/lib/sample";
+import { sampleGlance, sampleVoice } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 import { buildReport } from "@/lib/report";
 import { voiceShare } from "@/lib/score";
@@ -24,17 +24,20 @@ function Dashboard() {
   const unitRuns = runs.filter((run) => run.bu === bu && run.rows.length > 0);
   const [pick, setPick] = useState("latest");
   const selected = pick === "all" ? null : (unitRuns.find((run) => run.id === pick) ?? unitRuns[0] ?? null);
-  const picture = selected ?? (unitRuns[0] ? { ...unitRuns[0], rows: unitRuns.flatMap((run) => run.rows), name: "All runs" } : null);
-  const report = picture ? buildReport(picture, unit.full) : null;
+  const sample = unitRuns.length === 0 ? sampleGlance : null;
+  const picture = selected ?? (unitRuns[0] ? { ...unitRuns[0], rows: unitRuns.flatMap((run) => run.rows), name: "All runs" } : sample);
+  const report = picture ? buildReport(picture, sample ? "Hourly cost maintenance" : unit.full) : null;
   const latest = unitRuns[0];
   const previous = unitRuns[1];
   const split = latest ? fieldSplit(latest.rows) : null;
   const moves = latest && previous ? movement(previous, latest).filter((row) => row.change !== "same").slice(0, 4) : [];
   const cover = chainCoverage(prompts, latest?.rows ?? []);
+  const scored = (rows: { read?: string; pass?: number; turn?: number; named: boolean; cited: boolean; firstPick: boolean }[]) =>
+    rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
   const chart = selected
-    ? [{ engine: selected.model || "ChatGPT", share: voiceShare(selected.rows) }]
+    ? [{ engine: selected.model || "ChatGPT", share: voiceShare(scored(selected.rows)) }]
     : unitRuns.length
-      ? unitRuns.map((run) => ({ engine: run.name || run.model || "Run", share: voiceShare(run.rows) }))
+      ? unitRuns.map((run) => ({ engine: run.name || run.model || "Run", share: voiceShare(scored(run.rows)) }))
       : null;
 
   return (
@@ -55,6 +58,7 @@ function Dashboard() {
         </Link>
       </div>
 
+      {sample && <p className="mt-4 text-xs font-semibold tracking-wide text-brass">Sample · Read-only · hourly programs, until this unit has a run</p>}
       {unitRuns.length > 0 && (
         <label className="mt-6 block max-w-md text-sm">
           Run
@@ -99,7 +103,7 @@ function Dashboard() {
         <p className="mt-3 text-sm leading-relaxed">{reading.mention}</p>
         <p className="mt-2 text-sm leading-relaxed">{reading.volume}</p>
         <p className="mt-2 text-sm text-muted">{reading.limit}</p>
-        <ol className="mt-4 grid gap-2 md:grid-cols-5">
+        <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {moments.map((step, index) => (
             <li key={step.id} className={cn("border px-3 py-2 text-sm", step.bu === bu ? "border-navy" : "border-line")}>
               <span className="text-xs text-faint">{index + 1}</span>
@@ -141,7 +145,7 @@ function Dashboard() {
         ) : (
           <p className="mt-3 text-sm">No run in this unit yet.</p>
         )}
-        <ol className="mt-4 grid gap-2 md:grid-cols-5">
+        <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {cover.map((step) => (
             <li key={step.id} className={cn("border px-3 py-2 text-sm", step.bu === bu || bu === "all" ? "border-navy" : "border-line")}>
               <p className="font-semibold text-navy">{step.unit}</p>

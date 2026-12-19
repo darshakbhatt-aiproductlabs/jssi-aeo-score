@@ -35,7 +35,6 @@ export const peers: Peer[] = [
   P("P012", "Pilatus CrystalCare", "Airframe-maker program", "Medium", { hcm: "main", parts: "weak", mts: "partial" }, "pilatus-aircraft.com", "PC-12 and PC-24. Tracking often via CAMP."),
   P("P013", "Williams International TAP", "Engine-maker program", "Medium", { hcm: "main", parts: "weak" }, "williams-int.com", "Loaner support inside TAP Blue, lightly documented."),
   P("P014", "Aviation Institute of Maintenance", "Ad-auction neighbour", "Low", { hcm: "main" }),
-  P("P015", "Aviation Institute of Maintenance (alt.)", "Ad-auction neighbour", "Low", { hcm: "main" }),
   P("P016", "CAE", "Ad-auction neighbour", "Low", { hcm: "main" }, "cae.com"),
   P("P017", "Cirrus JetStream (SF50)", "Airframe-maker program", "Low", { hcm: "main", parts: "partial", mts: "strong", capital: "partial", conklin: "partial", advisory: "partial" }, "cirrusaircraft.com", "Cirrus IQ is the OEM tool closest to AviatorMX."),
   P("P018", "Everglades University", "Ad-auction neighbour", "Low", { hcm: "main" }),
