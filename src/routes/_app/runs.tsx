@@ -16,7 +16,7 @@ import type { Evaluation } from "@/lib/judge";
 import { isOwned } from "@/lib/owned";
 import { scoreAnswer } from "@/lib/score";
 import { emptyFilters, useApp, type GuideTopic, type SavedSetup } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { cn, stamp } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/runs")({
   component: RunsPage,
@@ -115,8 +115,9 @@ function RunsPage() {
   const modelB = modelById(composer.modelB && composer.modelB !== modelA ? composer.modelB : secondModel(modelA)).id;
   const passes = composer.repeat ? 3 : 1;
   const followCount = composer.follow ? selected.filter((row) => ["Compare", "Transfer", "Trust"].includes(row.intent)).length : 0;
-  const calls = (selected.length * passes + followCount) * (composer.second && plan === "glance" ? 2 : 1);
-  const cost = estimateUsd(selected.length * passes + followCount, modelA) + (composer.second && plan === "glance" ? estimateUsd(selected.length * passes + followCount, modelB) : 0);
+  const secondOn = Boolean(composer.second && plan === "glance");
+  const calls = selected.length * passes * (secondOn ? 2 : 1) + followCount;
+  const cost = estimateUsd(selected.length * passes + followCount, modelA) + (secondOn ? estimateUsd(selected.length * passes, modelB) : 0);
   const chosenModel = modelById(modelA);
   const glanceReady = Boolean(keys?.openai && deskToken);
   const activeGroup = promptGroups.find((item) => item.id === filters.group);
@@ -190,7 +191,7 @@ function RunsPage() {
       name: name.trim(),
       model: primary,
       note: deskEmail ?? undefined,
-      expected: (batch.length * (composer.repeat ? 3 : 1) + (composer.follow ? batch.filter((row) => ["Compare", "Transfer", "Trust"].includes(row.intent)).length : 0)) * (also ? 2 : 1),
+      expected: batch.length * (composer.repeat ? 3 : 1) * (also ? 2 : 1) + (composer.follow ? batch.filter((row) => ["Compare", "Transfer", "Trust"].includes(row.intent)).length : 0),
       status: "running",
       rows: [],
     });
@@ -233,19 +234,19 @@ function RunsPage() {
       };
     };
     const batchSize = composer.repeat || composer.follow ? 1 : GLANCE_BATCH;
-    const ask = (slice: PromptRow[], modelId: string) => runGlance({
+    const ask = (slice: PromptRow[], modelId: string, follow: boolean) => runGlance({
       data: {
         prompts: slice.map((row) => ({ id: row.id, text: fill(row.text, rivalNames), persona: row.persona, intent: row.intent })),
         token: deskToken,
         model: modelId,
         passes: composer.repeat ? 3 : 1,
-        follow: composer.follow,
+        follow,
       },
     });
     try {
       for (let i = 0; i < batch.length; i += batchSize) {
         const slice = batch.slice(i, i + batchSize);
-        const res = await ask(slice, primary);
+        const res = await ask(slice, primary, composer.follow === true);
         if (!res.ok) {
           patchRun(id, { status: "error", error: res.error });
           return;
@@ -259,7 +260,7 @@ function RunsPage() {
       if (also) {
         for (let i = 0; i < batch.length; i += batchSize) {
           const slice = batch.slice(i, i + batchSize);
-          const res = await ask(slice, other);
+          const res = await ask(slice, other, false);
           if (!res.ok) {
             patchRun(id, { status: "error", error: res.error });
             return;
@@ -488,7 +489,7 @@ function RunsPage() {
                     <p className="font-semibold text-navy">{setup.name}</p>
                     <p className="text-xs text-muted">
                       {setup.promptIds.length} questions · {setup.bu === "all" ? "All" : setup.bu.toUpperCase()} ·{" "}
-                      {new Date(setup.createdAt).toLocaleString("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      {stamp(setup.createdAt)}
                     </p>
                   </div>
                   <div className="flex gap-2">

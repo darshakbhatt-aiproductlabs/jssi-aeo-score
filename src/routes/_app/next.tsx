@@ -251,7 +251,10 @@ function NextPage() {
                   </select>
                 </div>
                 <p className="mt-1 text-muted">{play.reason}</p>
-                <p className="mt-1 break-all text-link">{play.url}</p>
+                <p className="mt-1 break-all text-link">
+                  <span className="font-semibold text-navy">Proposed new URL </span>
+                  {play.url}
+                </p>
                 <p className="mt-1">{pageLine(proof, play.url, true)}</p>
               </li>
             );

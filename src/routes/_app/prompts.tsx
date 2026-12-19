@@ -124,36 +124,36 @@ function PromptsPage() {
       <p className="mt-4 text-sm text-muted">
         {pack.filter((row) => row.bu !== "advisory").length} active questions ({pack.filter((row) => row.bu === "advisory").length} retired Advisory excluded). Showing {rows.length}.
       </p>
-      <div className="mt-2 overflow-x-auto rounded-2xl border border-line bg-card">
-        <table className="w-full min-w-[48rem] text-left text-sm">
+      <div className="mt-2 max-w-full overflow-x-auto rounded-2xl border border-line bg-card">
+        <table className="w-full table-fixed text-left text-sm lg:table-auto">
           <thead className="bg-rail text-xs tracking-wide text-faint">
             <tr>
-              <th className="px-4 py-3 font-semibold">ID</th>
-              <th className="px-4 py-3 font-semibold">Intent</th>
-              <th className="px-4 py-3 font-semibold">
+              <th className="hidden w-16 px-4 py-3 font-semibold lg:table-cell">ID</th>
+              <th className="w-[4.75rem] px-3 py-3 font-semibold lg:w-auto lg:px-4">Intent</th>
+              <th className="w-10 px-2 py-3 font-semibold lg:w-auto lg:px-4">
                 <span className="inline-flex items-center gap-1">
                   Wt <GuideButton topic="weight" label="What weight means" />
                 </span>
               </th>
-              <th className="px-4 py-3 font-semibold">Unit</th>
-              <th className="px-4 py-3 font-semibold">Who</th>
-              <th className="px-4 py-3 font-semibold">Moment</th>
-              <th className="px-4 py-3 font-semibold">Prompt</th>
+              <th className="w-12 px-2 py-3 font-semibold lg:w-auto lg:px-4">Unit</th>
+              <th className="w-[5.5rem] px-2 py-3 font-semibold lg:w-auto lg:px-4">Who</th>
+              <th className="w-[5.5rem] px-2 py-3 font-semibold lg:w-auto lg:px-4">Moment</th>
+              <th className="px-3 py-3 font-semibold lg:px-4">Prompt</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.id} className="border-t border-line align-top">
-                <td className="px-4 py-3 text-faint">{p.id}</td>
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td className="hidden px-4 py-3 text-faint lg:table-cell">{p.id}</td>
+                <td className="px-3 py-3 break-words whitespace-normal lg:px-4">
                   {p.intent}
                   {p.asr && <span className="ml-2 rounded-full bg-chip px-2 py-0.5 text-xs text-brass">ASR</span>}
                 </td>
-                <td className="px-4 py-3">{p.weight}×</td>
-                <td className="px-4 py-3 uppercase">{p.bu}</td>
-                <td className="px-4 py-3">{p.persona ? personaLabel(p.persona) : "—"}</td>
-                <td className="px-4 py-3">{p.moment ? momentLabel(p.moment) : "—"}</td>
-                <td className="px-4 py-3">
+                <td className="px-2 py-3 whitespace-nowrap lg:px-4">{p.weight}×</td>
+                <td className="px-2 py-3 uppercase lg:px-4">{p.bu}</td>
+                <td className="px-2 py-3 break-words lg:px-4">{p.persona ? personaLabel(p.persona) : "—"}</td>
+                <td className="px-2 py-3 break-words lg:px-4">{p.moment ? momentLabel(p.moment) : "—"}</td>
+                <td className="px-3 py-3 break-words whitespace-normal lg:px-4">
                   <PromptText text={p.text} />
                 </td>
               </tr>

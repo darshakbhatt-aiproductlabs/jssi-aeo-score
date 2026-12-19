@@ -25,13 +25,15 @@ function Dashboard() {
   const [pick, setPick] = useState("latest");
   const selected = pick === "all" ? null : (unitRuns.find((run) => run.id === pick) ?? unitRuns[0] ?? null);
   const sample = unitRuns.length === 0 ? sampleGlance : null;
+  const sampleUnit = runs.length === 0 && (bu === "all" || bu === sampleGlance.bu);
   const picture = selected ?? (unitRuns[0] ? { ...unitRuns[0], rows: unitRuns.flatMap((run) => run.rows), name: "All runs" } : sample);
   const report = picture ? buildReport(picture, sample ? "Hourly cost maintenance" : unit.full) : null;
   const latest = unitRuns[0];
   const previous = unitRuns[1];
-  const split = latest ? fieldSplit(latest.rows) : null;
+  const splitRows = latest?.rows ?? (sampleUnit ? sampleGlance.rows : undefined);
+  const split = splitRows ? fieldSplit(splitRows) : null;
   const moves = latest && previous ? movement(previous, latest).filter((row) => row.change !== "same").slice(0, 4) : [];
-  const cover = chainCoverage(prompts, latest?.rows ?? []);
+  const cover = chainCoverage(prompts, splitRows ?? []);
   const scored = (rows: { read?: string; pass?: number; turn?: number; named: boolean; cited: boolean; firstPick: boolean }[]) =>
     rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
   const chart = selected
@@ -123,12 +125,17 @@ function Dashboard() {
 
       <section className="mt-4 border border-line bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="font-serif text-2xl">Decision against operate</h2>
+          <h2 className="font-serif text-2xl">
+            Decision against operate
+            {sampleUnit && <span className="ml-2 align-middle text-xs font-semibold tracking-wide text-brass">Sample</span>}
+          </h2>
           <Link to="/next" className="text-sm font-semibold text-link">
             Phase 2
           </Link>
         </div>
-        <p className="mt-1 text-sm text-muted">The latest run in this unit. A volume tool would average these. Do not.</p>
+        <p className="mt-1 text-sm text-muted">
+          {sampleUnit ? "Sample · hourly programs, until this unit has a run. A volume tool would average these. Do not." : "The latest run in this unit. A volume tool would average these. Do not."}
+        </p>
         {split ? (
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <article className="border border-line bg-rail p-4">

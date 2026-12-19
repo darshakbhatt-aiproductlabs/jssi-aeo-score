@@ -206,7 +206,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
             <li key={`${item.question}-${item.work}`}>
               <span className="font-semibold text-navy">{item.work}.</span> {item.because}
               <span className="mt-1 block text-muted">{item.question}</span>
-              <span className="mt-1 block break-all text-link">{item.url}</span>
+              <UrlLine url={item.url} />
             </li>
           ))}
           {report.intel.publishes.length === 0 && <li className="list-none text-muted">Nothing in these answers needs a new page.</li>}
@@ -347,7 +347,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
                     {loss.kind} · {loss.intent} · {loss.weight}×{loss.asr ? " · spoken" : ""}
                   </p>
                   <p className="mt-1">{loss.reason}</p>
-                  <p className="mt-1 break-all text-link">{loss.url}</p>
+                  <UrlLine url={loss.url} />
                 </li>
               ))}
               {report.losses.length === 0 && <li className="text-sm text-muted">Nothing to optimize. You were the buy and the source on every answer in hand.</li>}
@@ -359,7 +359,7 @@ export function ReportView({ run, unit, mode }: { run: Analysis; unit: string; m
               {report.articles.map((item) => (
                 <li key={item.url}>
                   <span className="font-semibold text-navy">{item.title}</span>
-                  <span className="mt-0.5 block break-all text-link">{item.url}</span>
+                  <UrlLine url={item.url} />
                 </li>
               ))}
             </ul>
@@ -604,29 +604,49 @@ function FanDetail({ run, limit }: { run: Analysis; limit: number }) {
 }
 
 function PageDiff({ theirs, question, fallback }: { theirs?: string; question: string; fallback: string }) {
-  const [ours, setOurs] = useState(fallback);
+  const [ours, setOurs] = useState("");
+  const [matched, setMatched] = useState<"pending" | "yes" | "no">("pending");
   const [note, setNote] = useState("");
-  const [diff, setDiff] = useState<{ theirs: Signal; ours: Signal } | null>(null);
+  const [diff, setDiff] = useState<{ theirs: Signal; ours: Signal | null } | null>(null);
   useEffect(() => {
+    let live = true;
     matchPages({ data: { questions: [question] } }).then((res) => {
+      if (!live) return;
       const hit = res.matches[0];
-      if (hit?.url) setOurs(hit.url);
+      if (hit?.url) {
+        setOurs(hit.url);
+        setMatched("yes");
+      } else {
+        setOurs("");
+        setMatched("no");
+      }
       if (hit) setNote(hit.label);
-    }).catch(() => setNote("Create new page"));
+    }).catch(() => {
+      if (!live) return;
+      setMatched("no");
+      setNote("Create new page");
+    });
+    return () => {
+      live = false;
+    };
   }, [question]);
   return (
     <div className="mt-3 text-sm">
       <p className="text-muted">{note || "Matching a page on the sitemap."}</p>
-      {ours && <p className="mt-1 break-all text-link">{ours}</p>}
+      {matched === "yes" && ours && <p className="mt-1 break-all text-link">{ours}</p>}
+      {matched === "no" && <UrlLine url={fallback} />}
       {theirs && (
         <button
           type="button"
           className="mt-2 border border-navy px-3 py-1.5 text-sm font-semibold text-navy"
           onClick={() => {
             setDiff(null);
-            comparePages({ data: { theirs, ours } }).then((res) => {
+            comparePages({ data: ours ? { theirs, ours } : { theirs } }).then((res) => {
               if (!res.ok) setNote(res.error);
-              else setDiff({ theirs: res.theirs, ours: res.ours });
+              else {
+                setDiff({ theirs: res.theirs, ours: res.ours });
+                if (res.note) setNote(res.note);
+              }
             }).catch(() => setNote("The page comparison did not run."));
           }}
         >
@@ -636,10 +656,20 @@ function PageDiff({ theirs, question, fallback }: { theirs?: string; question: s
       {diff && (
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <SignalCard title="Winning page" signal={diff.theirs} />
-          <SignalCard title="Your page" signal={diff.ours} />
+          {diff.ours ? <SignalCard title="Your page" signal={diff.ours} /> : <p className="border border-line p-3">{note}</p>}
         </div>
       )}
     </div>
+  );
+}
+
+function UrlLine({ url }: { url: string }) {
+  const proposed = url.includes("/answers/");
+  return (
+    <span className="mt-1 block break-all text-link">
+      {proposed && <span className="font-semibold text-navy">Proposed new URL </span>}
+      {url}
+    </span>
   );
 }
 

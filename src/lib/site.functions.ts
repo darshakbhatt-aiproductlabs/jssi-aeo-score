@@ -108,29 +108,66 @@ export const matchPages = createServerFn({ method: "POST" })
 export const comparePages = createServerFn({ method: "POST" })
   .validator((input: { theirs?: string; ours?: string }) => ({
     theirs: String(input.theirs ?? ""),
-    ours: String(input.ours ?? ""),
+    ours: input.ours ? String(input.ours) : "",
   }))
   .handler(async ({ data }) => {
-    if (!safePublic(data.theirs) || !safePublic(data.ours)) return { ok: false as const, error: "Only public https pages can be compared." };
-    const [theirs, ours] = await Promise.all([readText(data.theirs), readText(data.ours)]);
-    if (!theirs || !ours) return { ok: false as const, error: "One of the pages did not return HTML." };
-    return { ok: true as const, theirs: signals(theirs), ours: signals(ours), theirUrl: data.theirs, ourUrl: data.ours };
+    if (!safePublic(data.theirs)) return { ok: false as const, error: "Only public https pages can be compared." };
+    if (data.ours && !safePublic(data.ours)) return { ok: false as const, error: "Only public https pages can be compared." };
+    const theirsHtml = await readText(data.theirs);
+    if (!theirsHtml) return { ok: false as const, error: "The winning page did not return HTML." };
+    const note = "No existing JSSI page matched — include these winning elements when creating the new page.";
+    const oursHtml = data.ours ? await readText(data.ours) : "";
+    if (!oursHtml) {
+      return { ok: true as const, theirs: signals(theirsHtml), ours: null, theirUrl: data.theirs, ourUrl: data.ours || null, note };
+    }
+    return { ok: true as const, theirs: signals(theirsHtml), ours: signals(oursHtml), theirUrl: data.theirs, ourUrl: data.ours, note: "" };
   });
 
 async function loadLocs() {
   if (cachedLocs) return cachedLocs;
-  const lists = await Promise.all(SITEMAPS.map(async (url) => locsFrom(await readText(url))));
-  const locs = lists.flat().slice(0, 400);
+  const lists = await Promise.all(SITEMAPS.map((url) => locsFromUrl(url)));
+  const seen = new Set<string>();
+  const locs: { url: string; words: Set<string> }[] = [];
+  for (const item of lists.flat()) {
+    if (seen.has(item.url)) continue;
+    seen.add(item.url);
+    locs.push(item);
+    if (locs.length >= 400) break;
+  }
   if (locs.length) cachedLocs = locs;
   return locs;
 }
 
-function locsFrom(xml: string) {
-  return [...xml.matchAll(/<loc>([^<]+)<\/loc>/gi)].map((match) => {
-    const url = match[1].trim();
-    return { url, words: wordsOf(url) };
-  });
+async function locsFromUrl(url: string) {
+  const xml = await readText(url);
+  const children = sitemapChildren(xml).slice(0, 6);
+  const pages = children.length ? (await Promise.all(children.map(async (child) => pageLocs(await readText(child))))).flat() : pageLocs(xml);
+  return pages.map((page) => ({ url: page, words: wordsOf(page) }));
 }
+
+function sitemapChildren(xml: string) {
+  if (!/<sitemapindex[\s>]/i.test(xml)) return [];
+  return locsIn(xml).filter((url) => /\.xml(?:$|\?)/i.test(url) && safePublic(url));
+}
+
+function pageLocs(xml: string) {
+  return locsIn(xml).filter((url) => safePublic(url) && !/\.xml(?:$|\?)/i.test(url) && !MEDIA.test(url));
+}
+
+function locsIn(xml: string) {
+  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map((match) => decodeXml(match[1].trim())).filter(Boolean);
+}
+
+function decodeXml(value: string) {
+  const amp = "&" + "amp;";
+  const lt = "&" + "lt;";
+  const gt = "&" + "gt;";
+  const quot = "&" + "quot;";
+  const apos = "&" + "apos;";
+  return value.split(amp).join("&").split(lt).join("<").split(gt).join(">").split(quot).join('"').split(apos).join("'");
+}
+
+const MEDIA = /\.(?:jpe?g|png|gif|webp|svg|avif|pdf|mp4|mov|zip|webm)(?:$|\?)/i;
 
 function wordsOf(value: string) {
   return new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3 && !["https", "http", "www", "html", "with", "from", "that", "this"].includes(word)));

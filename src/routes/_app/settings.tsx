@@ -4,6 +4,7 @@ import { engineStatus, unlockDesk } from "@/lib/desk.functions";
 import { engines, modelById, openaiModels, type EngineStatus } from "@/lib/engines";
 import { DESK_ADMIN, useApp } from "@/lib/store";
 import { GuideButton } from "@/components/guide";
+import { stamp } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/settings")({
   component: SettingsPage,
@@ -186,7 +187,7 @@ function SettingsPage() {
                   {audit.map((event) => (
                     <li key={event.id} className="py-2">
                       <span className="text-muted">
-                        {new Date(event.at).toLocaleString("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                        {stamp(event.at)}
                       </span>
                       <span className="ml-2 font-semibold text-navy">{event.action}</span>
                       <span className="mt-0.5 block text-muted">{event.detail}</span>

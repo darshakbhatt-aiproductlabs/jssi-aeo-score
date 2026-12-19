@@ -8,7 +8,7 @@ import { sourceKind } from "@/lib/score";
 import { GuideButton } from "@/components/guide";
 import { ReportView } from "@/components/report-view";
 import { useApp, type Analysis } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { cn, stamp } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/results")({
   component: ResultsPage,
@@ -148,7 +148,7 @@ function ResultsPage() {
                     <td className="px-4 py-3">{run.model || run.rows[0]?.engine || "ChatGPT"}</td>
                     <td className="px-4 py-3">{run.rows.length}/{run.expected ?? run.rows.length}</td>
                     <td className="px-4 py-3 text-muted">
-                      {new Date(run.createdAt).toLocaleString("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      {stamp(run.createdAt)}
                     </td>
                   </tr>
                 ))}

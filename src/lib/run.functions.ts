@@ -37,59 +37,87 @@ export const runGlance = createServerFn({ method: "POST" })
       "Keep the answer under 160 words.",
     ].join(" ");
 
-    const answers: {
-      id: string;
-      pass: number;
-      turn: 1 | 2;
-      answer: string;
-      queries: string[];
-      read: string[];
-      cites: CiteHit[];
-      evaluation: Evaluation;
-    }[] = [];
-
     try {
-      for (const prompt of data.prompts) {
-        for (let pass = 1; pass <= data.passes; pass += 1) {
-          const first = await askOpenAI(apiKey, data.model, system, prompt.text);
-          if (!first.ok) return first;
-          const evaluation = (await askJudge(apiKey, data.model, prompt.text, first.text, prompt.persona)) ?? judgeLocal(first.text, prompt.persona);
-          answers.push({
-            id: prompt.id,
-            pass,
-            turn: 1,
-            answer: first.text,
-            queries: first.queries,
-            read: first.read,
-            cites: classifyCites(first.text, first.cites),
-            evaluation,
-          });
-          const followIntent = ["Compare", "Transfer", "Trust"].includes(prompt.intent);
-          if (data.follow && followIntent && pass === 1) {
-            const second = await askOpenAI(apiKey, data.model, system, FOLLOW, [
-              { role: "user", content: prompt.text },
-              { role: "assistant", content: first.text },
-            ]);
-            if (!second.ok) return second;
-            const secondEval = (await askJudge(apiKey, data.model, FOLLOW, second.text, prompt.persona)) ?? judgeLocal(second.text, prompt.persona);
-            answers.push({
-              id: prompt.id,
-              pass: 1,
-              turn: 2,
-              answer: second.text,
-              queries: second.queries,
-              read: second.read,
-              cites: classifyCites(second.text, second.cites),
-              evaluation: secondEval,
-            });
-          }
-        }
-      }
+      const jobs = data.prompts.map((prompt) => () => answerPrompt(apiKey, data.model, system, prompt, data.passes, data.follow));
+      const settled = await pool(jobs, 3);
+      const failed = settled.find((item) => !item.ok);
+      if (failed && !failed.ok) return failed;
+      return { ok: true as const, answers: settled.flatMap((item) => (item.ok ? item.answers : [])), engine: "ChatGPT", model: data.model };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : "OpenAI failed." };
     }
-    return { ok: true as const, answers, engine: "ChatGPT", model: data.model };
   });
+
+type GlanceAnswer = {
+  id: string;
+  pass: number;
+  turn: 1 | 2;
+  answer: string;
+  queries: string[];
+  read: string[];
+  cites: CiteHit[];
+  evaluation: Evaluation;
+};
+
+async function answerPrompt(
+  apiKey: string,
+  model: string,
+  system: string,
+  prompt: { id: string; text: string; persona: string; intent: string },
+  passes: number,
+  follow: boolean,
+): Promise<{ ok: true; answers: GlanceAnswer[] } | { ok: false; error: string }> {
+  const answers: GlanceAnswer[] = [];
+  for (let pass = 1; pass <= passes; pass += 1) {
+    const first = await askOpenAI(apiKey, model, system, prompt.text);
+    if (!first.ok) return first;
+    const evaluation = (await askJudge(apiKey, prompt.text, first.text, prompt.persona)) ?? judgeLocal(first.text, prompt.persona);
+    answers.push({
+      id: prompt.id,
+      pass,
+      turn: 1,
+      answer: first.text,
+      queries: first.queries,
+      read: first.read,
+      cites: classifyCites(first.text, first.cites),
+      evaluation,
+    });
+    if (follow && ["Compare", "Transfer", "Trust"].includes(prompt.intent) && pass === 1) {
+      const second = await askOpenAI(apiKey, model, system, FOLLOW, [
+        { role: "user", content: prompt.text },
+        { role: "assistant", content: first.text },
+      ]);
+      if (!second.ok) return second;
+      const secondEval = (await askJudge(apiKey, FOLLOW, second.text, prompt.persona)) ?? judgeLocal(second.text, prompt.persona);
+      answers.push({
+        id: prompt.id,
+        pass: 1,
+        turn: 2,
+        answer: second.text,
+        queries: second.queries,
+        read: second.read,
+        cites: classifyCites(second.text, second.cites),
+        evaluation: secondEval,
+      });
+    }
+  }
+  return { ok: true, answers };
+}
+
+async function pool<T>(jobs: (() => Promise<T>)[], limit: number) {
+  const out = new Array<T>(jobs.length);
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, jobs.length) }, async () => {
+      while (cursor < jobs.length) {
+        const index = cursor;
+        cursor += 1;
+        out[index] = await jobs[index]();
+      }
+    }),
+  );
+  return out;
+}
 
 async function postResponses(apiKey: string, model: string, system: string, user: string, sources: boolean, location: boolean, prior: { role: string; content: string }[] = []) {
   return fetch("https://api.openai.com/v1/responses", {
@@ -124,16 +152,18 @@ async function askOpenAI(apiKey: string, model: string, system: string, user: st
   return { ok: false as const, error: last };
 }
 
-async function askJudge(apiKey: string, model: string, question: string, answer: string, persona: string) {
+async function askJudge(apiKey: string, question: string, answer: string, persona: string) {
+  const model = DEFAULT_MODEL;
   const res = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model,
+      max_output_tokens: 400,
       ...(model.startsWith("gpt-6") ? { reasoning: { effort: "low" } } : {}),
       input: [
         { role: "system", content: JUDGE_SYSTEM },
-        { role: "user", content: `Persona: ${persona || "unknown"}\nQuestion: ${question}\nAnswer:\n${answer.slice(0, 4000)}` },
+        { role: "user", content: `Persona: ${persona || "unknown"}\nQuestion: ${question}\nAnswer:\n${answer.slice(0, 2500)}\nReturn concise JSON only.` },
       ],
     }),
   });

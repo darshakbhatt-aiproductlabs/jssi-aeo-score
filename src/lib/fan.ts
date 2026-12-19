@@ -24,14 +24,14 @@ export function fanFrom(input: {
   const queries = uniq(input.queries ?? []).slice(0, 8);
   const read = uniq(input.read ?? []).slice(0, 12);
   const cites = uniqCites(input.cites ?? []).slice(0, 8);
-  const ownedCite = cites.some((item) => isOwned(item.url) || item.role === "jssi-claim");
+  const ownedCite = cites.some((item) => isOwned(item.url));
   const ownedRead = read.some((url) => isOwned(url));
   let gap: Gap = "unknown";
   if (ownedCite || input.cited) gap = "cited";
   else if (ownedRead) gap = "synthesis";
   else if (input.named) gap = "memory";
   else if (queries.length || read.length) gap = "retrieval";
-  const form: CiteForm = cites.some((item) => item.role === "jssi-claim") || (ownedCite && input.cited) ? "inline" : input.named ? "unlinked" : "none";
+  const form: CiteForm = ownedCite ? "inline" : input.named ? "unlinked" : "none";
   return { queries, read, cites, gap, form };
 }
 
