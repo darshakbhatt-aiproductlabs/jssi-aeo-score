@@ -607,7 +607,7 @@ function PageDiff({ theirs, question, fallback }: { theirs?: string; question: s
   const [ours, setOurs] = useState("");
   const [matched, setMatched] = useState<"pending" | "yes" | "no">("pending");
   const [note, setNote] = useState("");
-  const [diff, setDiff] = useState<{ theirs: Signal; ours: Signal | null } | null>(null);
+  const [diff, setDiff] = useState<{ theirs: Signal | null; ours: Signal | null } | null>(null);
   useEffect(() => {
     let live = true;
     matchPages({ data: { questions: [question] } }).then((res) => {
@@ -655,7 +655,7 @@ function PageDiff({ theirs, question, fallback }: { theirs?: string; question: s
       )}
       {diff && (
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <SignalCard title="Winning page" signal={diff.theirs} />
+          {diff.theirs ? <SignalCard title="Winning page" signal={diff.theirs} /> : <p className="border border-line p-3">{note}</p>}
           {diff.ours ? <SignalCard title="Your page" signal={diff.ours} /> : <p className="border border-line p-3">{note}</p>}
         </div>
       )}

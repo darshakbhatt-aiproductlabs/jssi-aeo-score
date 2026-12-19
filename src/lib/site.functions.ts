@@ -62,9 +62,15 @@ async function lookup(url: string) {
   }
 }
 
+const PAGE_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+};
+
 async function readText(url: string) {
   try {
-    const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(8000) });
+    const res = await fetch(url, { redirect: "follow", headers: PAGE_HEADERS, signal: AbortSignal.timeout(8000) });
     return res.ok ? await res.text() : "";
   } catch {
     return "";
@@ -82,7 +88,8 @@ function botState(text: string, bot: string): "blocked" | "allowed" | "not named
 }
 
 const SITEMAPS = ["https://jetsupport.com/sitemap.xml", "https://traxxall.com/sitemap.xml", "https://conklindd.com/sitemap.xml"];
-let cachedLocs: { url: string; words: Set<string> }[] | null = null;
+const LOC_CAP = 2000;
+let cachedLocs: { url: string; words: Set<string>; kind: PageKind }[] | null = null;
 
 export const matchPages = createServerFn({ method: "POST" })
   .validator((input: { questions?: string[] }) => ({
@@ -93,13 +100,15 @@ export const matchPages = createServerFn({ method: "POST" })
     return {
       matches: data.questions.map((question) => {
         const words = wordsOf(question);
-        let best: { url: string; score: number } | null = null;
+        let best: { url: string; score: number; kind: PageKind } | null = null;
         for (const loc of locs) {
           let score = 0;
           for (const word of words) if (loc.words.has(word)) score += 1;
-          if (!best || score > best.score) best = { url: loc.url, score };
+          if (score < 2) continue;
+          const next = { url: loc.url, score, kind: loc.kind };
+          if (!best || preferPage(next, best)) best = next;
         }
-        const hit = best && best.score >= 2 ? best.url : null;
+        const hit = best?.url ?? null;
         return { question, url: hit, label: hit ? `Update existing page: ${hit}` : "Create new page" };
       }),
     };
@@ -113,12 +122,15 @@ export const comparePages = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (!safePublic(data.theirs)) return { ok: false as const, error: "Only public https pages can be compared." };
     if (data.ours && !safePublic(data.ours)) return { ok: false as const, error: "Only public https pages can be compared." };
-    const theirsHtml = await readText(data.theirs);
+    const blocked = "The external page blocked automated HTML fetching, showing your page's signals only.";
+    const missing = "No existing JSSI page matched — include these winning elements when creating the new page.";
+    const [theirsHtml, oursHtml] = await Promise.all([readText(data.theirs), data.ours ? readText(data.ours) : Promise.resolve("")]);
+    if (!theirsHtml && oursHtml) {
+      return { ok: true as const, theirs: null, ours: signals(oursHtml), theirUrl: data.theirs, ourUrl: data.ours, note: blocked };
+    }
     if (!theirsHtml) return { ok: false as const, error: "The winning page did not return HTML." };
-    const note = "No existing JSSI page matched — include these winning elements when creating the new page.";
-    const oursHtml = data.ours ? await readText(data.ours) : "";
     if (!oursHtml) {
-      return { ok: true as const, theirs: signals(theirsHtml), ours: null, theirUrl: data.theirs, ourUrl: data.ours || null, note };
+      return { ok: true as const, theirs: signals(theirsHtml), ours: null, theirUrl: data.theirs, ourUrl: data.ours || null, note: missing };
     }
     return { ok: true as const, theirs: signals(theirsHtml), ours: signals(oursHtml), theirUrl: data.theirs, ourUrl: data.ours, note: "" };
   });
@@ -127,22 +139,23 @@ async function loadLocs() {
   if (cachedLocs) return cachedLocs;
   const lists = await Promise.all(SITEMAPS.map((url) => locsFromUrl(url)));
   const seen = new Set<string>();
-  const locs: { url: string; words: Set<string> }[] = [];
+  const locs: { url: string; words: Set<string>; kind: PageKind }[] = [];
   for (const item of lists.flat()) {
     if (seen.has(item.url)) continue;
     seen.add(item.url);
     locs.push(item);
-    if (locs.length >= 400) break;
   }
-  if (locs.length) cachedLocs = locs;
-  return locs;
+  locs.sort((a, b) => kindRank(b.kind) - kindRank(a.kind));
+  const capped = locs.slice(0, LOC_CAP);
+  if (capped.length) cachedLocs = capped;
+  return capped;
 }
 
 async function locsFromUrl(url: string) {
   const xml = await readText(url);
   const children = sitemapChildren(xml).slice(0, 6);
   const pages = children.length ? (await Promise.all(children.map(async (child) => pageLocs(await readText(child))))).flat() : pageLocs(xml);
-  return pages.map((page) => ({ url: page, words: wordsOf(page) }));
+  return pages.map((page) => ({ url: page, words: wordsOf(page), kind: pageKind(page) }));
 }
 
 function sitemapChildren(xml: string) {
@@ -168,6 +181,38 @@ function decodeXml(value: string) {
 }
 
 const MEDIA = /\.(?:jpe?g|png|gif|webp|svg|avif|pdf|mp4|mov|zip|webm)(?:$|\?)/i;
+
+type PageKind = "core" | "page" | "news";
+
+const NEWS_PATH = /\/(?:news|press|blog|stories|story|article|articles|insights|media|releases?)(?:\/|$)|\/press-release|\/\d{4}\/\d{2}\//;
+const CORE_PATH = /program|hourly|parts|traxxall|aviator|conklin|capital/;
+
+function pageKind(url: string): PageKind {
+  let path = url.toLowerCase();
+  try {
+    path = new URL(url).pathname.toLowerCase();
+  } catch {
+    /* keep the raw string */
+  }
+  if (NEWS_PATH.test(path)) return "news";
+  if (CORE_PATH.test(path)) return "core";
+  return "page";
+}
+
+function kindRank(kind: PageKind) {
+  if (kind === "core") return 2;
+  if (kind === "page") return 1;
+  return 0;
+}
+
+function preferPage(next: { score: number; kind: PageKind }, best: { score: number; kind: PageKind }) {
+  const delta = next.score - best.score;
+  if (delta >= 2) return true;
+  if (delta <= -2) return false;
+  const kindDelta = kindRank(next.kind) - kindRank(best.kind);
+  if (kindDelta !== 0) return kindDelta > 0;
+  return delta > 0;
+}
 
 function wordsOf(value: string) {
   return new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3 && !["https", "http", "www", "html", "with", "from", "that", "this"].includes(word)));
