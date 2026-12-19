@@ -179,6 +179,7 @@ export type QuestionAudit = {
   why: string;
   needs: string[];
   models: AuditModel[];
+  follows: AnswerRow[];
   sources: { url: string; host: string; label: string }[];
   proposedUrl: string;
   targetKind: "read" | "hub" | "none";
@@ -186,8 +187,9 @@ export type QuestionAudit = {
   targetProof: string;
 };
 
-export function responseMath(run: { rows: AnswerRow[]; expected?: number }) {
-  const scored = run.rows.filter((row) => (row.turn ?? 1) === 1);
+export function responseMath(run: { rows?: AnswerRow[]; expected?: number }) {
+  const rows = run.rows ?? [];
+  const scored = rows.filter((row) => (row.turn ?? 1) === 1);
   const questions = new Set(scored.map((row) => row.promptId)).size;
   const primary = new Map<string, number>();
   let second = false;
@@ -198,11 +200,11 @@ export function responseMath(run: { rows: AnswerRow[]; expected?: number }) {
   const repeats = Math.max(1, ...primary.values(), 0);
   return {
     questions,
-    responses: run.rows.length,
+    responses: rows.length,
     repeats,
     models: second ? 2 : 1,
-    followUps: run.rows.filter((row) => row.turn === 2).length,
-    expected: run.expected ?? run.rows.length,
+    followUps: rows.filter((row) => row.turn === 2).length,
+    expected: run.expected ?? rows.length,
   };
 }
 
@@ -236,13 +238,15 @@ export const FLAG_LABEL: Record<FlagId, string> = {
   missed: "Flag — Missed",
   error: "Flag — Fact Error / Wrong Pitch",
   listed: "Noted — Listed",
-  regulatory: "Informational — Regulatory / FAA",
+  regulatory: "Noted — Regulatory",
 };
 
-export function buildAudits(run: Analysis): QuestionAudit[] {
+export function buildAudits(input: Analysis): QuestionAudit[] {
+  const run = withRows(input);
   const primary = groupRows(run.rows.filter((row) => row.read !== "second" && (row.turn ?? 1) === 1));
   const second = groupRows(run.rows.filter((row) => row.read === "second" && (row.turn ?? 1) === 1));
-  return [...primary.entries()].map(([id, passes]) => auditQuestion(id, passes, second.get(id) ?? []));
+  const follow = groupRows(run.rows.filter((row) => row.turn === 2));
+  return [...primary.entries()].map(([id, passes]) => auditQuestion(id, passes, second.get(id) ?? [], follow.get(id) ?? []));
 }
 
 const BANDS: { label: string; weight: number; intents: string[] }[] = [
@@ -256,7 +260,8 @@ type Brand = { name: string; test: (text: string) => boolean };
 
 const YOU = /\b(jssi|jet\s*support|jetsupport)\b/i;
 
-export function buildReport(run: Analysis, unitLabel: string): Report {
+export function buildReport(input: Analysis, unitLabel: string): Report {
+  const run = withRows(input);
   const math = responseMath(run);
   const audits = buildAudits(run);
   const rows = [...groupRows(run.rows.filter((row) => row.read !== "second" && (row.turn ?? 1) === 1)).values()].map(rollup);
@@ -729,6 +734,52 @@ function emptyStanding(name: string, you: boolean): Standing {
   return { name, you, firstPicks: 0, shortlisted: 0, avgRank: null, score: 0 };
 }
 
+function withRows(run: Analysis): Analysis {
+  return { ...run, rows: (run.rows ?? []).map(safeRow) };
+}
+
+function safeRow(row: AnswerRow): AnswerRow {
+  const sources = Array.isArray(row?.sources) ? row.sources.filter(Boolean) : [];
+  const named = Boolean(row?.named);
+  const cited = Boolean(row?.cited);
+  const judge = row?.judge
+    ? {
+        ...row.judge,
+        differentiatorsPresent: row.judge.differentiatorsPresent ?? [],
+        truthCardViolations: row.judge.truthCardViolations ?? [],
+        jssiMentioned: Boolean(row.judge.jssiMentioned),
+        personaFitIssue: Boolean(row.judge.personaFitIssue),
+      }
+    : undefined;
+  const fan = row?.fan
+    ? {
+        gap: row.fan.gap ?? "unknown",
+        form: row.fan.form ?? "none",
+        queries: row.fan.queries ?? [],
+        read: row.fan.read ?? [],
+        cites: (row.fan.cites ?? []).filter((cite) => cite?.url),
+      }
+    : undefined;
+  return {
+    ...row,
+    promptId: row?.promptId || "row",
+    text: row?.text || "",
+    intent: row?.intent || "",
+    weight: row?.weight || 1,
+    asr: Boolean(row?.asr),
+    engine: row?.engine || "",
+    answer: row?.answer || "",
+    live: Boolean(row?.live),
+    named,
+    cited,
+    firstPick: Boolean(row?.firstPick),
+    missing: row?.missing ?? (!named && !cited),
+    sources,
+    judge,
+    fan,
+  };
+}
+
 function groupRows(rows: AnswerRow[]) {
   const map = new Map<string, AnswerRow[]>();
   for (const row of rows) {
@@ -796,8 +847,11 @@ function statusOf(passes: AnswerRow[]): FlagId {
   const named = passes.filter((row) => row.named || row.judge?.jssiMentioned).length;
   const cited = passes.filter((row) => row.cited).length;
   const majority = (count: number) => count * 2 >= n;
-  const violations = passes.some((row) => (row.judge?.truthCardViolations.length ?? 0) > 0 && (row.named || row.judge?.jssiMentioned));
-  if (!violations && named === 0 && passes.some(isRegulatoryPass)) return "regulatory";
+  const citedUrls = passes.flatMap((row) => [...(row.sources ?? []), ...(row.fan?.cites ?? []).map((cite) => cite.url)]).filter(Boolean);
+  const onlyRegulatory = citedUrls.length > 0 && citedUrls.every((url) => isRegulatoryUrl(url));
+  const anyViolation = passes.some((row) => (row.judge?.truthCardViolations?.length ?? 0) > 0);
+  if ((onlyRegulatory || (named === 0 && passes.some(isRegulatoryPass))) && !anyViolation) return "regulatory";
+  const violations = anyViolation && passes.some((row) => (row.judge?.truthCardViolations?.length ?? 0) > 0 && (row.named || row.judge?.jssiMentioned));
   const wrongPitch = named > 0 && majority(passes.filter((row) => (row.named || row.judge?.jssiMentioned) && row.judge?.personaFitIssue).length);
   if (violations || wrongPitch) return "error";
   if (!majority(named) && !majority(cited)) return "missed";
@@ -877,7 +931,7 @@ function shortEngine(label: string) {
   return label.split("—")[0].trim() || label;
 }
 
-function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[]): QuestionAudit {
+function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[], follows: AnswerRow[] = []): QuestionAudit {
   const row = passes[0];
   const status = statusOf(passes);
   const sources = new Map<string, { url: string; host: string; label: string }>();
@@ -905,6 +959,7 @@ function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[]): Que
     why: whyFor(status, passes),
     needs: needsFor(status, passes),
     models: [modelOf(passes, "Model 1"), ...(other.length ? [modelOf(other, "Model 2")] : [])],
+    follows,
     sources: [...sources.values()],
     proposedUrl: regulatoryTarget(status, passes, id, row.intent).url,
     targetKind: regulatoryTarget(status, passes, id, row.intent).kind,
@@ -915,7 +970,7 @@ function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[]): Que
 
 function regulatoryTarget(status: FlagId, passes: AnswerRow[], id: string, intent: string) {
   const hub = hubFor(id, intent);
-  if (status === "regulatory") return { url: "", kind: "none" as const, title: "", proof: "" };
+  if (status === "regulatory") return { url: "", kind: "none" as const, title: "No JSSI commercial page needed — FAA/Regulatory reference", proof: "" };
   const read = deepestOwned(passes.flatMap((item) => item.fan?.read ?? []));
   if (read) return { url: read, kind: "read" as const, title: "Update existing page (AI already read & dropped it)", proof: hub.proof };
   return { url: hub.url, kind: "hub" as const, title: hub.title, proof: hub.proof };

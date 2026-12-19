@@ -36,7 +36,7 @@ export function voiceShare(flags: { named: boolean; cited: boolean; firstPick: b
 
 export type SourceLabel = "Owned" | "FAA / Regulatory" | "Trade Press" | "Broker / Valuation" | "OEM / Competitor" | "Other";
 
-const TRADE_HOSTS = ["ainonline.com", "avbuyer.com", "aviationweek.com", "aviationpros.com", "twinandturbine.com", "bjtonline.com", "flyingmag.com", "what2fly.com", "businessjet.com"];
+const TRADE_HOSTS = ["ainonline.com", "avbuyer.com", "aviationweek.com", "aviationpros.com", "twinandturbine.com", "bjtonline.com", "flyingmag.com", "what2fly.com", "businessjet.com", "globalair.com"];
 const BROKER_HOSTS = ["guardianjet.com", "colibriaircraft.com", "vref.com", "jetnet.com", "aircraftcostcalculator.com", "amstatcorp.com", "cirium.com", "controller.com"];
 const OEM_HOSTS = ["geaerospace.com", "rolls-royce.com", "honeywell.com", "rtx.com", "txtav.com", "bombardier.com", "dassaultfalcon.com", "embraer.com", "gulfstream.com", "pilatus-aircraft.com", "campsystems.com", "veryon.com", "eap.aero", "standardaero.com", "duncanaviation.aero", "partsbase.com", "ilsmart.com", "willislease.com", "wlfc.global", "bluetail.com", "betterplane.com"];
 
@@ -86,15 +86,17 @@ function pathDepth(url: string) {
 }
 
 export function canonicalHub(bu: string, intent: string, product?: string) {
-  if (bu === "parts") return { title: "PartsHub Inventory, AOG & Engine Leasing Hub", url: "https://jetsupport.com/parts-and-leasing/", proof: "parts availability / 8130-3" };
-  if (bu === "mts" && product === "aviator") return { title: "AviatorMX Owner-Operator Tracking Hub", url: "https://aviatormx.com/", proof: "owner-operator records, not a flight-department suite" };
-  if (bu === "mts") return { title: "Traxxall Fleet Maintenance Tracking Hub", url: "https://traxxall.com/", proof: "fleet tracking and the records that move at sale" };
-  if (bu === "capital") return { title: "JSSI Aviation Capital Financing Hub", url: "https://jetsupport.com/aviation-capital/", proof: "asset-based underwriting" };
-  if (bu === "conklin") return { title: "Conklin Operating Cost & Residual Value Hub", url: "https://conklindd.com/", proof: "operating cost and residual value" };
-  if (intent === "Compare" || intent === "Best of") {
-    return { title: "OEM vs. Independent Maintenance Program Comparison Hub", url: "https://jetsupport.com/maintenance-programs/oem-vs-independent/", proof: "independent, Tip-to-Tail, perpetual engine transfer" };
-  }
-  return { title: "Hourly Cost Maintenance & Transferability Hub", url: "https://jetsupport.com/maintenance-programs/", proof: "independent, Tip-to-Tail, perpetual engine transfer" };
+  const compare = intent === "Compare" || intent === "Best of";
+  if (bu === "parts") return { title: "Parts and leasing hub", url: "https://jetsupport.com/parts-leasing/", proof: "parts availability / 8130-3" };
+  if (bu === "mts" && product === "aviator") return { title: "AviatorMX owner-operator hub", url: "https://aviatormx.com/", proof: "owner-operator records, not a flight-department suite" };
+  if (bu === "mts") return { title: "Traxxall fleet tracking hub", url: "https://traxxall.com/features/", proof: "fleet tracking and the records that move at sale" };
+  if (bu === "capital") return { title: "Aviation Capital financing hub", url: "https://jetsupport.com/aviation-capital/", proof: "asset-based underwriting" };
+  if (bu === "conklin") return { title: "Conklin operating cost and residual value hub", url: "https://conklindd.com/", proof: "operating cost and residual value" };
+  return {
+    title: "Hourly maintenance programs hub",
+    url: "https://jetsupport.com/maintenance-programs/",
+    proof: compare ? "independent, Tip-to-Tail, perpetual engine transfer" : "independent, Tip-to-Tail, perpetual engine transfer",
+  };
 }
 
 export function briefFor(
