@@ -215,7 +215,8 @@ function ResultsPage() {
                   setRenaming(false);
                   if (tab === "history") setTab("executive");
                 }}
-                className="mt-1 block w-full max-w-2xl border border-line bg-paper px-3 py-2 font-normal"
+                className="select-trunc mt-1 block w-full max-w-2xl rounded-lg border border-line bg-paper px-3 font-normal"
+                title={runOption(active)}
               >
                 {list.map((run) => (
                   <option key={run.id} value={run.id}>{runOption(run)}</option>
@@ -478,7 +479,7 @@ function MatrixTable({ run }: { run: Analysis }) {
           <thead className="text-xs tracking-wide text-faint">
             <tr>
               {["Prompt", "Status", "Cited", "Named", "Top pick", "Not mentioned"].map((label) => (
-                <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-4 py-3 font-semibold">{label}</th>
+                <th key={label} className="sticky top-0 z-20 border-b border-line bg-card px-4 py-3 font-semibold">{label}</th>
               ))}
             </tr>
           </thead>
@@ -613,7 +614,7 @@ function SourcesTable({ run }: { run: Analysis }) {
             <thead className="text-xs text-faint">
               <tr>
                 {["Category", "Domain", "Role", "URL", "Times cited", "Questions"].map((label) => (
-                  <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-3 py-3 font-semibold">{label}</th>
+                  <th key={label} className="sticky top-0 z-20 border-b border-line bg-card px-3 py-3 font-semibold">{label}</th>
                 ))}
               </tr>
             </thead>
@@ -635,7 +636,7 @@ function SourcesTable({ run }: { run: Analysis }) {
             <thead className="text-xs text-faint">
               <tr>
                 {["Category", "Role", "URL", "Question", "Engine"].map((label) => (
-                  <th key={label} className="sticky top-0 z-10 bg-paper px-3 py-3 font-semibold shadow-[0_1px_0_0_var(--color-line)]">{label}</th>
+                  <th key={label} className="sticky top-0 z-10 bg-card px-3 py-3 font-semibold">{label}</th>
                 ))}
               </tr>
             </thead>

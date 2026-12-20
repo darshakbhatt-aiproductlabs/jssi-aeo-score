@@ -208,6 +208,29 @@ function FanSection({ report, run, mode }: { report: Report; run: Analysis; mode
   );
 }
 
+function OpenedUrls({ urls }: { urls: string[] }) {
+  const [open, setOpen] = useState(false);
+  const clean = urls.map((url) => cleanUrl(url)).filter(Boolean);
+  if (!clean.length) return <span className="text-muted">—</span>;
+  const jssi = clean.filter((url) => isOwned(url)).length;
+  return (
+    <div className="max-w-xs">
+      <button type="button" className="rounded-full bg-chip px-2.5 py-1 text-xs font-semibold text-navy" onClick={() => setOpen((value) => !value)}>
+        {clean.length} opened · {jssi} JSSI
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1">
+          {clean.map((url, index) => (
+            <li key={`${url}-${index}`} className="break-all text-xs">
+              <a className="text-link" href={url} target="_blank" rel="noreferrer">{url}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
   const rows = (run.rows ?? []).filter((row) => (row.turn ?? 1) === 1 && row.fan);
   const byQuestion = new Map<string, typeof rows>();
@@ -225,7 +248,7 @@ function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
             <thead>
               <tr>
                 {["Question", "Model", "Searches", "Opened", "Cited", "Form"].map((label) => (
-                  <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-3 py-2 font-semibold">{label}</th>
+                  <th key={label} className="sticky top-0 z-20 border-b border-line bg-card px-3 py-2 font-semibold">{label}</th>
                 ))}
               </tr>
             </thead>
@@ -235,7 +258,7 @@ function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
                   <td className="border-b border-line px-3 py-2">{index === 0 ? question : ""}</td>
                   <td className="border-b border-line px-3 py-2">{row.read === "second" ? "Model 2" : "Model 1"}</td>
                   <td className="border-b border-line px-3 py-2">{(row.fan?.queries ?? []).join(" · ") || "—"}</td>
-                  <td className="border-b border-line px-3 py-2 break-all">{(row.fan?.read ?? []).map(cleanUrl).join(" ") || "—"}</td>
+                  <td className="border-b border-line px-3 py-2"><OpenedUrls urls={row.fan?.read ?? []} /></td>
                   <td className="border-b border-line px-3 py-2 break-all">{(row.fan?.cites ?? []).map((cite) => cleanUrl(cite.url)).join(" ") || "—"}</td>
                   <td className="border-b border-line px-3 py-2">{row.fan?.form === "inline" ? "Inline" : row.fan?.form === "unlinked" ? "Unlinked" : "—"}</td>
                 </tr>
@@ -497,15 +520,6 @@ function MarketSection({ report, mode, copied, onCopy }: { report: Report; mode:
               <p className="mt-2 text-sm">{job.why}</p>
             </article>
           ))}
-        </div>
-      </div>
-      <div className="border border-line bg-card p-4">
-        <h3 className="font-serif text-xl text-navy">Third-party pages to brief</h3>
-        <p className="mt-1 text-sm text-muted">Outreach only. Do not treat a regulator or an OEM fact sheet as a page to outrank.</p>
-        <div className="mt-3 space-y-3">
-          <OutreachList title="Trade press" rows={report.queues.trade} />
-          <OutreachList title="Brokers and valuation" rows={report.queues.brokers} />
-          <OutreachList title="OEM fact sheets" rows={report.queues.oems} />
         </div>
       </div>
     </section>
