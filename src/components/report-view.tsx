@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ExternalLink, Search } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { buildReport, FLAG_LABEL, type FlagId, type QuestionAudit, type Report, type WorkQueues, responseLine, responseMath } from "@/lib/report";
 import { downloadPdf, downloadPpt, downloadShot } from "@/lib/export-report";
@@ -7,11 +8,12 @@ import { AnswerProse } from "@/components/answer-prose";
 import { ReportPanel } from "@/components/report-panel";
 import { downloadCsv } from "@/lib/csv";
 import { comparePages, matchPages, probeAccess, probePages } from "@/lib/site.functions";
-import { cleanUrl } from "@/lib/score";
+import { cleanUrl, sourceLabel } from "@/lib/score";
 import { stabilityOf } from "@/lib/fan";
-import { sourceLabel } from "@/lib/score";
 import { isRegulatoryUrl } from "@/lib/judge";
-import type { Analysis } from "@/lib/store";
+import { isOwned } from "@/lib/owned";
+import { chartPalette } from "@/lib/chart-theme";
+import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 import type { Verdict } from "@/lib/intelligence";
 
 export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis; unit: string; mode: "executive" | "detailed"; onOpenDetailed?: () => void }) {
@@ -67,7 +69,7 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
 
   return (
     <div className="mt-4 space-y-8" ref={panel}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-muted">{mode === "executive" ? "EXECUTIVE" : "DETAILED"} · {responseLine(math)}</p>
           <p className="mt-1 max-w-3xl text-sm text-muted">
@@ -77,11 +79,11 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy brief"}</button>
-          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>Download PDF</button>
-          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>Download PowerPoint (.pptx)</button>
-          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>Full page PNG</button>
-          <button className="border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={downloadAudit}>Audit CSV</button>
+          <button className="rounded-lg border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy brief"}</button>
+          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>Download PDF</button>
+          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>Download PowerPoint (.pptx)</button>
+          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>Full page PNG</button>
+          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={downloadAudit}>Audit CSV</button>
         </div>
       </div>
       {fileNote && <p className="text-sm text-muted">{fileNote}</p>}
@@ -101,6 +103,7 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
 }
 
 function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "detailed" }) {
+  const ink = chartPalette(useApp((s) => s.theme));
   const byType = chartByIntent(report.audits);
   const rivals = report.standings.slice(0, 6).map((row) => ({
     name: row.you ? "JSSI" : row.name,
@@ -109,14 +112,14 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
   }));
   const models = chartByModel(report.audits);
   const domains = chartDomains(report.audits);
-  const pct = (n: number) => (report.n ? `${Math.round((n / report.n) * 100)}%` : "—");
+  const pct = (n: number) => (report.n ? Math.round((n / report.n) * 100) : 0);
   return (
     <ReportPanel title="Scorecard and verdict" subtitle={takeaway(report)} topic="scoreboard" slug="scorecard" report={report}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi title="Mention rate" value={pct(report.named)} fraction={`${report.named} / ${report.n} questions`} note={report.consistency != null ? `${report.consistency}% repeat consistency across ${report.repeats}× passes` : "Questions where JSSI was named"} tone="navy" />
         <Kpi title="Website citation rate" value={pct(report.cited)} fraction={`${report.cited} / ${report.n} questions`} note="Questions that linked a JSSI website" tone="blue" />
         <Kpi title="Recommended rate" value={pct(report.first)} fraction={`${report.first} / ${report.n} questions`} note="Top pick, or co-recommended with a differentiator" tone="pine" />
-        <Kpi title="Flagged questions" value={String(report.flagged)} fraction={`of ${report.n}`} note="Questions that need a page or a correction" tone="danger" />
+        <Kpi title="Flagged questions" value={report.n ? Math.round((report.flagged / report.n) * 100) : 0} display={String(report.flagged)} fraction={`of ${report.n}`} note="Questions that need a page or a correction" tone="danger" />
       </div>
       <div className="mt-3 border border-line bg-pine-soft px-4 py-3 text-sm leading-relaxed text-navy">
         <span className="mr-2 inline-flex items-center gap-1 text-xs font-semibold tracking-wide text-faint">KEY VERDICT <GuideButton topic="takeaway" label="How to read the verdict" /></span>
@@ -127,12 +130,9 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
           <p className="text-xs font-semibold tracking-wide text-faint">DECISION WEIGHTING</p>
           <GuideButton topic="intents" label="How the weights work" />
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="mt-2 space-y-2">
           {report.bands.map((band) => (
-            <div key={band.label} className="border border-line bg-paper px-3 py-2 text-xs">
-              <p className="font-semibold text-navy">{band.weight}× {band.label.split("—")[0].trim()}</p>
-              <p className="mt-1 text-muted">Mentioned {band.firstPick + band.shortlisted}/{band.questions} · Cited {band.cited}/{band.questions} · Top pick {band.firstPick}/{band.questions}</p>
-            </div>
+            <WeightBar key={band.label} band={band} />
           ))}
           {report.bands.length === 0 && <p className="text-sm text-muted">No weighted questions in this run.</p>}
         </div>
@@ -140,18 +140,18 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
       {mode === "detailed" && (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <ReportPanel title="Performance by question type" subtitle="Mentioned, linked, and recommended. Each bar is a question, not an API call." topic="intents" slug="by-intent" report={report}>
-            <div className="h-56"><Bars data={byType} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }, { key: "Recommended", fill: "#2E7D5B" }]} /></div>
+            <div className="h-56"><Bars data={byType} keys={[{ key: "Mentioned", fill: ink.navy }, { key: "Cited", fill: ink.blue }, { key: "Recommended", fill: ink.green }]} /></div>
           </ReportPanel>
           <ReportPanel title="Competitor leaderboard" subtitle="How often each name was mentioned, and how often it was the top pick." topic="mention" slug="leaderboard" report={report}>
-            <HBars data={rivals} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Top pick", fill: "#2E7D5B" }]} />
+            <HBars data={rivals} keys={[{ key: "Mentioned", fill: ink.navy }, { key: "Top pick", fill: ink.green }]} />
           </ReportPanel>
           {models.length > 1 && (
             <ReportPanel title="Model 1 vs Model 2" subtitle="Same questions. A split means do not brief either model as the market." topic="models" slug="models" report={report}>
-              <div className="h-56"><Bars data={models} keys={[{ key: "Mentioned", fill: "#162852" }, { key: "Cited", fill: "#629CCD" }]} /></div>
+              <div className="h-56"><Bars data={models} keys={[{ key: "Mentioned", fill: ink.navy }, { key: "Cited", fill: ink.blue }]} /></div>
             </ReportPanel>
           )}
           <ReportPanel title="Top cited domains" subtitle="Sites the answers linked instead of, or in addition to, a JSSI page." topic="domains" slug="domains-chart" report={report}>
-            <HBars data={domains} keys={[{ key: "Questions", fill: "#162852" }]} />
+            <HBars data={domains} keys={[{ key: "Questions", fill: ink.navy }]} />
           </ReportPanel>
         </div>
       )}
@@ -162,53 +162,48 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
 function FanSection({ report, run, mode }: { report: Report; run: Analysis; mode: "executive" | "detailed" }) {
   const fan = report.fan;
   const recorded = fan?.recorded ?? 0;
-  const searches = (run.rows ?? []).filter((row) => (row.fan?.queries?.length ?? 0) > 0).length || recorded;
-  const opened = (run.rows ?? []).filter((row) => (row.fan?.read ?? []).some((url) => /jetsupport|jssi\.com|traxxall|aviatormx|conklindd/i.test(url))).length;
-  const stages = [
-    { label: "Web searches ran", n: searches },
-    { label: "Opened a JSSI page", n: opened },
-    { label: "Named JSSI", n: report.named },
-    { label: "Cited a JSSI URL", n: fan?.cited ?? report.cited },
-    { label: "Top or co-pick", n: report.first },
-  ];
+  const [unit, setUnit] = useState<"responses" | "questions">(recorded > 0 ? "responses" : "questions");
+  const responses = responseFunnel(run.rows ?? []);
+  const questions = questionFunnel(report.audits);
+  const view = unit === "responses" && responses.n > 0 ? responses : questions;
   const missedQueries = topQueries(fan?.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries) ?? []);
   return (
     <ReportPanel title="AI search fan-out" subtitle="From the search the model ran, to the page it opened, to the sentence it kept." topic="fanout" slug="fanout" report={report}>
-      {recorded === 0 ? (
-        <p className="border border-line bg-paper px-3 py-2 text-sm text-muted">Web search fan-out telemetry was not captured on this legacy run.</p>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <button type="button" className={unit === "responses" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"} onClick={() => setUnit("responses")} disabled={recorded === 0}>By Responses{responses.n ? ` (${responses.n} answers)` : ""}</button>
+        <button type="button" className={unit === "questions" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"} onClick={() => setUnit("questions")}>By Questions ({questions.n})</button>
+      </div>
+      {unit === "responses" && recorded === 0 ? (
+        <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm text-muted">Web search fan-out telemetry was not captured on this legacy run. Switch to By Questions for the scorecard view.</p>
       ) : (
         <>
-          <div className="grid gap-2 md:grid-cols-5">
-            {stages.map((stage, index) => {
-              const prev = index === 0 ? stage.n : stages[index - 1].n;
-              const rate = index === 0 || !prev ? null : Math.round((stage.n / prev) * 100);
-              return (
-                <div key={stage.label} className="border border-line bg-paper px-3 py-2">
-                  <p className="text-xs text-faint">{stage.label}</p>
-                  <p className="mt-1 font-serif text-2xl text-navy">{stage.n}</p>
-                  {rate != null && <p className="text-xs text-muted">{rate}% of the previous step</p>}
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
-            <Bucket title="Never found" note="Retrieval gap. The model searched and never opened a JSSI page." n={fan.retrieval} />
-            <Bucket title="Opened and dropped" note="Synthesis gap. A JSSI URL was opened and then left out of the answer." n={fan.synthesis} />
-            <Bucket title="Named without a link" note="Memory. JSSI was named and jetsupport.com was not cited." n={fan.memory} />
-          </div>
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <FunnelDiagram stages={view.stages} total={view.n} />
+          {fan && recorded > 0 && (
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <Bucket title="Never found" note="Retrieval gap. The model searched and never opened a JSSI page." n={fan.retrieval} total={recorded} tone="rose" />
+              <Bucket title="Opened and dropped" note="Synthesis gap. A JSSI URL was opened and then left out of the answer." n={fan.synthesis} total={recorded} tone="amber" />
+              <Bucket title="Named without a link" note="Memory. JSSI was named and no JSSI website was cited." n={fan.memory} total={recorded} tone="sky" />
+            </div>
+          )}
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
             <div>
               <p className="text-xs font-semibold tracking-wide text-faint">HIGHEST-IMPACT MISSED SEARCHES</p>
-              <ul className="mt-2 space-y-1 text-sm">{missedQueries.slice(0, 3).map((item) => <li key={item.query}>{item.query} · {item.n}</li>)}{missedQueries.length === 0 && <li className="text-muted">No retrieval-gap query in this run.</li>}</ul>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {missedQueries.slice(0, mode === "detailed" ? 8 : 4).map((item) => <QueryChip key={item.query} query={item.query} n={item.n} />)}
+                {missedQueries.length === 0 && <p className="text-sm text-muted">No retrieval-gap query in this run.</p>}
+              </div>
             </div>
             <div>
               <p className="text-xs font-semibold tracking-wide text-faint">COMPETING PAGES</p>
-              <ul className="mt-2 space-y-1 text-sm">{fan.hitlist.slice(0, 3).map((item) => <li key={item.url} className="break-all">{item.kind} · {cleanUrl(item.url)}</li>)}{fan.hitlist.length === 0 && <li className="text-muted">No third-party URL took the citation.</li>}</ul>
+              <div className="mt-2 space-y-2">
+                {(fan?.hitlist ?? []).slice(0, mode === "detailed" ? 8 : 3).map((item) => <SiteCard key={item.url} url={item.url} kind={item.kind} n={item.n} />)}
+                {(fan?.hitlist.length ?? 0) === 0 && <p className="text-sm text-muted">No third-party URL took the citation.</p>}
+              </div>
             </div>
           </div>
         </>
       )}
-      {mode === "detailed" && recorded > 0 && <FanDetail run={run} fan={fan} />}
+      {mode === "detailed" && recorded > 0 && fan && <FanDetail run={run} fan={fan} />}
     </ReportPanel>
   );
 }
@@ -251,15 +246,15 @@ function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
       </div>
       <div>
         <p className="text-sm font-semibold text-navy">Search terms still uncaptured</p>
-        <ul className="mt-2 space-y-1 text-sm">
-          {topQueries(fan.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries)).map((item) => <li key={item.query}>{item.query}</li>)}
-        </ul>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {topQueries(fan.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries)).map((item) => <QueryChip key={item.query} query={item.query} n={item.n} />)}
+        </div>
       </div>
       <div>
         <p className="text-sm font-semibold text-navy">Competing page hit list</p>
-        <ul className="mt-2 space-y-1 text-sm">
-          {fan.hitlist.map((item) => <li key={item.url} className="break-all">{item.kind} · {item.n} · {cleanUrl(item.url)}</li>)}
-        </ul>
+        <div className="mt-2 grid gap-2 md:grid-cols-2">
+          {fan.hitlist.map((item) => <SiteCard key={item.url} url={item.url} kind={item.kind} n={item.n} />)}
+        </div>
       </div>
     </div>
   );
@@ -267,24 +262,50 @@ function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
 
 function JobsSection({ report, mode }: { report: Report; mode: "executive" | "detailed" }) {
   const splits = report.secondRead.filter((row) => !row.same).length;
+  const agreed = report.secondRead.length - splits;
   const alerts = report.intel.claims.filter((claim) => claim.verdict === "wrong" || claim.verdict === "wrong-argument").length;
+  const total = report.secondRead.length;
   return (
     <ReportPanel title="Buyer jobs, model splits, and truth card" subtitle="A compare is not a cost lookup. A split is not a settled finding." topic="reading" slug="jobs" report={report}>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {report.intel.jobs.map((job) => (
-          <article key={job.id} className="border border-line p-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-serif text-lg text-navy">{job.label}</h3>
-              <span className="bg-chip px-2 py-1 text-xs font-semibold text-navy">{jobWord(job.result)}</span>
+      <div className="grid gap-2 md:grid-cols-4">
+        {report.intel.jobs.map((job, index) => (
+          <article key={job.id} className={`relative rounded-xl border border-line p-3 ${job.result === "empty" ? "opacity-60" : "bg-paper"}`}>
+            {index < report.intel.jobs.length - 1 && <span className="absolute top-6 -right-2 hidden text-faint md:block" aria-hidden>→</span>}
+            <p className="text-[11px] font-semibold tracking-wide text-faint">Stage {index + 1}</p>
+            <div className="mt-1 flex items-start justify-between gap-2">
+              <h3 className="font-serif text-lg leading-tight text-navy">{stageTitle(job.label)}</h3>
+              <JobBadge result={job.result} />
             </div>
             <p className="mt-2 text-sm text-muted">{job.result === "empty" ? "Not asked in this run." : job.why}</p>
           </article>
         ))}
       </div>
-      <p className="mt-3 text-sm text-navy">
-        {report.secondRead.length ? `Agreed on ${report.secondRead.length - splits} · Split on ${splits}` : "One model ran."}
-        {alerts ? ` · ${alerts} truth-card alert${alerts === 1 ? "" : "s"}` : " · No truth-card alert"}
-      </p>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <div className="rounded-xl border border-line bg-paper p-3">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <p className="font-semibold text-navy">Model 1 vs Model 2</p>
+            <p className="text-muted">{total ? `${agreed} agreed · ${splits} split` : "One model ran"}</p>
+          </div>
+          <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-chip">
+            {total > 0 ? (
+              <>
+                <div className="h-full bg-[#34d399]" style={{ width: `${(agreed / total) * 100}%` }} title="Agreed" />
+                <div className="h-full bg-[#fbbf24]" style={{ width: `${(splits / total) * 100}%` }} title="Split" />
+              </>
+            ) : (
+              <div className="h-full w-full bg-chip" />
+            )}
+          </div>
+          <p className="mt-2 text-xs text-muted"><span className="text-[#34d399]">●</span> Agreed <span className="ml-2 text-[#fbbf24]">●</span> Split</p>
+        </div>
+        <div className="flex items-center justify-between rounded-xl border border-line bg-paper p-3">
+          <div>
+            <p className="text-xs font-semibold tracking-wide text-faint">TRUTH CARD</p>
+            <p className="mt-1 text-sm text-muted">{alerts ? "A claim contradicted the truth card or the buyer." : "No false claim in this run."}</p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${alerts ? "bg-[#fbeceb] text-danger" : "bg-[#e7f4ee] text-success"}`}>{alerts ? `${alerts} Alert${alerts === 1 ? "" : "s"}` : "Clean"}</span>
+        </div>
+      </div>
       {mode === "detailed" && (
         <div className="mt-4 space-y-4">
           {report.secondRead.length > 0 && (
@@ -602,9 +623,17 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
                       {mode === "detailed" && diffs.length > 0 && <p className="mt-2 text-xs text-muted">Differentiators: {diffs.join(", ")}</p>}
                       {mode === "detailed" && violations.length > 0 && <p className="mt-1 text-xs text-danger">Truth card: {violations.join(", ")}</p>}
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-xs">
+                    <td className="px-3 py-3 text-xs">
                       {item.models.map((model) => (
-                        <p key={model.name}>{model.name}: Cited {model.cited}/{model.n} · Named {model.named}/{model.n}</p>
+                        <div key={model.name} className="mb-2 last:mb-0">
+                          <p className="font-semibold text-navy">{model.name}</p>
+                          <p className="mt-1 flex flex-wrap items-center gap-2 text-muted">
+                            <PassDots hit={model.cited} total={model.n} tone="#34d399" /> Cited {model.cited}/{model.n}
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-muted">
+                            <PassDots hit={model.named} total={model.n} tone="#38bdf8" /> Named {model.named}/{model.n}
+                          </p>
+                        </div>
                       ))}
                     </td>
                     <td className="px-3 py-3 text-muted">{item.why}</td>
@@ -707,20 +736,168 @@ function FlagBadge({ status }: { status: FlagId }) {
       : status === "dropped" || status === "missed" || status === "error"
         ? "bg-[#fbeceb] text-danger"
         : "bg-chip text-navy";
-  return <span className={`inline-block px-2 py-1 text-xs font-semibold ${tone}`}>{FLAG_LABEL[status]}</span>;
+  return <span className={`inline-block rounded-full px-2 py-1 text-xs font-semibold ${tone}`}>{FLAG_LABEL[status]}</span>;
 }
 
-function Kpi({ title, value, fraction, note, tone }: { title: string; value: string; fraction: string; note: string; tone: "navy" | "blue" | "pine" | "danger" }) {
-  const bar = tone === "pine" ? "bg-pine" : tone === "blue" ? "bg-[#629CCD]" : tone === "danger" ? "bg-danger" : "bg-navy";
+function Kpi({ title, value, display, fraction, note, tone }: { title: string; value: number; display?: string; fraction: string; note: string; tone: "navy" | "blue" | "pine" | "danger" }) {
+  const color = tone === "danger" ? toneColor(value, true) : tone === "pine" ? "#34d399" : tone === "blue" ? "#38bdf8" : toneColor(value, false);
   return (
-    <article className="border border-line bg-card p-4">
-      <div className={`mb-3 h-1 w-10 ${bar}`} />
-      <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
-      <p className="mt-2 font-serif text-3xl text-navy">{value}</p>
-      <p className="text-sm text-navy">{fraction}</p>
-      <p className="mt-1 text-sm text-muted">{note}</p>
+    <article className="flex items-center gap-3 rounded-xl border border-line bg-card p-4">
+      <Ring pct={Math.max(0, Math.min(100, value))} color={color} />
+      <div className="min-w-0">
+        <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
+        <p className="mt-1 font-serif text-3xl text-navy">{display ?? `${value}%`}</p>
+        <p className="text-sm text-navy">{fraction}</p>
+        <p className="mt-1 text-sm text-muted">{note}</p>
+      </div>
     </article>
   );
+}
+
+function Ring({ pct, color }: { pct: number; color: string }) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg width="52" height="52" viewBox="0 0 52 52" className="shrink-0 text-navy" aria-hidden>
+      <circle cx="26" cy="26" r={r} fill="none" stroke="var(--color-line)" strokeWidth="4" />
+      <circle cx="26" cy="26" r={r} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 26 26)" />
+      <text x="26" y="29" textAnchor="middle" fontSize="10" fill="currentColor">{pct}%</text>
+    </svg>
+  );
+}
+
+function toneColor(pct: number, inverse: boolean) {
+  const bad = inverse ? pct >= 40 : pct < 40;
+  const mid = inverse ? pct >= 15 && pct < 40 : pct >= 40 && pct < 70;
+  if (bad) return "#f87171";
+  if (mid) return "#fbbf24";
+  return "#34d399";
+}
+
+function WeightBar({ band }: { band: Report["bands"][number] }) {
+  const total = band.questions || 1;
+  const recommended = Math.min(band.firstPick, total);
+  const citedOnly = Math.min(Math.max(band.cited - recommended, 0), total - recommended);
+  const mentioned = band.firstPick + band.shortlisted;
+  const namedOnly = Math.min(Math.max(mentioned - recommended - citedOnly, 0), total - recommended - citedOnly);
+  const missed = Math.max(total - recommended - citedOnly - namedOnly, 0);
+  const seg = (n: number) => `${(n / total) * 100}%`;
+  return (
+    <div>
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs">
+        <p className="font-semibold text-navy">{band.weight}× {band.label.split("—")[0].trim()}</p>
+        <p className="text-muted">Recommended {band.firstPick} · Cited {band.cited} · Mentioned {band.firstPick + band.shortlisted} · of {band.questions}</p>
+      </div>
+      <div className="flex h-2.5 overflow-hidden rounded-full bg-chip">
+        <div style={{ width: seg(recommended), background: "#34d399" }} />
+        <div style={{ width: seg(citedOnly), background: "#38bdf8" }} />
+        <div style={{ width: seg(namedOnly), background: "#162852" }} />
+        <div style={{ width: seg(missed), background: "#94a3b8" }} />
+      </div>
+    </div>
+  );
+}
+
+function FunnelDiagram({ stages, total }: { stages: { label: string; n: number }[]; total: number }) {
+  const leaks = ["", "Retrieval misses", "Read & dropped", "Unlinked mentions", "Not the pick"];
+  const base = Math.max(total, 1);
+  return (
+    <div className="space-y-2">
+      {stages.map((stage, index) => {
+        const prev = index === 0 ? null : stages[index - 1].n;
+        const width = Math.max(stage.n > 0 ? 6 : 0, Math.round((stage.n / base) * 100));
+        const ofTotal = total ? Math.round((stage.n / total) * 100) : 0;
+        const step = prev == null || prev === 0 ? null : Math.round((stage.n / prev) * 100);
+        const drop = prev == null ? null : prev - stage.n;
+        const stepNote = step == null || step > 100 ? "" : ` · ${step}% of previous`;
+        return (
+          <div key={stage.label}>
+            {drop != null && drop > 0 && (
+              <p className="mb-1 pl-1 text-xs font-semibold text-muted">−{drop} {leaks[index] ?? "Drop-off"}</p>
+            )}
+            {drop != null && drop < 0 && (
+              <p className="mb-1 pl-1 text-xs font-semibold text-muted">+{-drop} via memory. This step is not a subset of the one above.</p>
+            )}
+            <div className="flex items-center gap-3">
+              <div className="h-9 rounded-lg" style={{ width: `${width}%`, minWidth: stage.n ? 72 : 8, background: `linear-gradient(90deg, #162852 0%, #38bdf8 ${70 + index * 5}%)` }} />
+              <div className="min-w-[9rem] flex-1">
+                <p className="text-sm font-semibold text-navy">{stage.label}</p>
+                <p className="text-xs text-muted">{stage.n} · {ofTotal}% of total{stepNote}</p>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function QueryChip({ query, n }: { query: string; n: number }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-chip px-3 py-1 text-sm text-navy">
+      <Search className="size-3.5 shrink-0 text-link" />
+      <span className="truncate">{query}</span>
+      <span className="rounded-full bg-pine px-1.5 text-[11px] font-semibold text-pine-ink">{n}×</span>
+    </span>
+  );
+}
+
+function SiteCard({ url, kind, n }: { url: string; kind: string; n?: number }) {
+  const clean = cleanUrl(url);
+  let host = clean;
+  let slug = "";
+  try {
+    const parsed = new URL(clean);
+    host = parsed.hostname.replace(/^www\./, "");
+    slug = decodeURIComponent(parsed.pathname).replace(/\/$/, "").split("/").filter(Boolean).slice(-2).join(" / ");
+  } catch {
+    /* keep the raw string */
+  }
+  return (
+    <a href={clean} target="_blank" rel="noreferrer" title={clean} className="flex items-start gap-3 rounded-xl border border-line bg-paper p-3 hover:border-link">
+      <div className="min-w-0 flex-1">
+        <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-navy">{kind}</span>
+        <p className="mt-1 truncate text-sm font-semibold text-navy">{host}</p>
+        <p className="truncate text-xs text-muted">{slug || "Home"}</p>
+      </div>
+      {n != null && <span className="text-xs font-semibold text-muted">{n}×</span>}
+      <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-link" />
+    </a>
+  );
+}
+
+function PassDots({ hit, total, tone }: { hit: number; total: number; tone: string }) {
+  const n = Math.min(Math.max(total, 1), 8);
+  const filled = Math.min(hit, n);
+  return (
+    <span className="inline-flex gap-0.5" aria-label={`${hit} of ${total}`}>
+      {Array.from({ length: n }, (_, index) => (
+        <span key={index} style={{ color: index < filled ? tone : "var(--color-line)" }}>●</span>
+      ))}
+    </span>
+  );
+}
+
+function JobBadge({ result }: { result: string }) {
+  const word = jobWord(result);
+  const tone = result === "win"
+    ? "bg-[#e7f4ee] text-success"
+    : result === "shared"
+      ? "bg-[#e0f7f4] text-[#0f766e]"
+      : result === "partial"
+        ? "bg-[#fbf3e4] text-brass"
+        : result === "loss"
+          ? "bg-[#fbeceb] text-danger"
+          : "bg-chip text-muted";
+  return <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${tone}`}>{word}</span>;
+}
+
+function stageTitle(label: string) {
+  if (/compare|select/i.test(label)) return "Compare & Select";
+  if (/trust|transfer/i.test(label)) return "Trust & Transfer";
+  if (/pric|cost/i.test(label)) return "Pricing & Cost";
+  if (/operat|part/i.test(label)) return "Operations & Parts";
+  return label;
 }
 
 function ChartCard({ title, note, children }: { title: string; note: string; children: ReactNode }) {
@@ -734,29 +911,38 @@ function ChartCard({ title, note, children }: { title: string; note: string; chi
 }
 
 function HBars({ data, keys }: { data: Record<string, string | number>[]; keys: { key: string; fill: string }[] }) {
+  const theme = useApp((s) => s.theme);
+  const ink = chartPalette(theme);
   if (!data.length) return <p className="text-sm text-muted">Nothing to chart.</p>;
   return (
     <div style={{ height: Math.max(180, data.length * 42) }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} layout="vertical" margin={{ left: 8, right: 12, top: 8, bottom: 8 }}>
-          <CartesianGrid horizontal={false} stroke="#e1e5ea" />
-          <XAxis type="number" allowDecimals={false} stroke="#6b7785" fontSize={11} />
-          <YAxis type="category" dataKey="name" width={160} stroke="#6b7785" fontSize={11} />
-          <Tooltip cursor={{ fill: "#F2F5F9" }} />
+          <CartesianGrid horizontal={false} stroke={ink.grid} />
+          <XAxis type="number" allowDecimals={false} stroke={ink.axis} fontSize={11} />
+          <YAxis type="category" dataKey="name" width={160} stroke={ink.axis} fontSize={11} />
+          <Tooltip cursor={{ fill: ink.cursor }} contentStyle={{ background: ink.tipBg, border: `1px solid ${ink.tipBorder}`, color: ink.tipText, borderRadius: 8 }} />
           <Legend />
-          {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={12} />)}
+          {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={12} radius={[0, 6, 6, 0]} />)}
         </BarChart>
       </ResponsiveContainer>
     </div>
   );
 }
 
-function Bucket({ title, note, n }: { title: string; note: string; n: number }) {
+function Bucket({ title, note, n, total, tone }: { title: string; note: string; n: number; total: number; tone: "rose" | "amber" | "sky" }) {
+  const pct = total ? Math.round((n / total) * 100) : 0;
+  const accent = tone === "rose" ? "#f87171" : tone === "amber" ? "#f8971d" : "#38bdf8";
   return (
-    <article className="border border-line p-3">
-      <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
-      <p className="mt-1 font-serif text-2xl text-navy">{n}</p>
-      <p className="mt-1 text-xs text-muted">{note}</p>
+    <article className="rounded-xl border border-line border-l-4 bg-paper p-3" style={{ borderLeftColor: accent }}>
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-xs font-semibold tracking-wide text-faint">{title}</p>
+        <p className="font-serif text-2xl text-navy">{n}</p>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-chip">
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: accent }} />
+      </div>
+      <p className="mt-2 text-xs text-muted">{pct}% of this run. {note}</p>
     </article>
   );
 }
@@ -767,6 +953,54 @@ function jobWord(result: string) {
   if (result === "partial") return "Partial";
   if (result === "loss") return "Loss";
   return "Not Asked";
+}
+
+function responseFunnel(rows: AnswerRow[]) {
+  const live = rows.filter((row) => (row.turn ?? 1) === 1 && row.fan);
+  const count = (pick: (row: AnswerRow) => boolean) => live.filter(pick).length;
+  return {
+    n: live.length,
+    stages: [
+      { label: "Web searches ran", n: count((row) => (row.fan?.queries.length ?? 0) > 0) },
+      { label: "Opened a JSSI page", n: count(openedOwned) },
+      { label: "Named JSSI", n: count(namedPass) },
+      { label: "Cited a JSSI URL", n: count(citedOwned) },
+      { label: "Top or co-pick", n: count(topOrCo) },
+    ],
+  };
+}
+
+function questionFunnel(audits: QuestionAudit[]) {
+  const majority = (hit: number, passes: number) => passes > 0 && hit * 2 >= passes;
+  return {
+    n: audits.length,
+    stages: [
+      { label: "Questions asked", n: audits.length },
+      { label: "Found JSSI in ≥1 search", n: audits.filter((item) => item.models.some((model) => model.rows.some((row) => (row.turn ?? 1) === 1 && openedOwned(row)))).length },
+      { label: "Named JSSI (majority)", n: audits.filter((item) => majority(item.named, item.passes)).length },
+      { label: "Cited JSSI URL (majority)", n: audits.filter((item) => majority(item.cited, item.passes)).length },
+      { label: "Top or co-pick", n: audits.filter((item) => majority(item.recommended, item.passes)).length },
+    ],
+  };
+}
+
+function openedOwned(row: AnswerRow) {
+  return (row.fan?.read ?? []).some((url) => isOwned(url));
+}
+
+function citedOwned(row: AnswerRow) {
+  return Boolean(row.cited) || (row.fan?.cites ?? []).some((cite) => isOwned(cite.url));
+}
+
+function namedPass(row: AnswerRow) {
+  return Boolean(row.named || row.judge?.jssiMentioned);
+}
+
+function topOrCo(row: AnswerRow) {
+  if (!row.judge) return row.firstPick;
+  const top = row.judge.polarity === "recommended" || (row.judge.polarity === "shared_win" && row.judge.recommendationRank === 1);
+  const co = row.judge.polarity === "shared_win" && row.judge.differentiatorsPresent.length > 0;
+  return top || co;
 }
 
 function topQueries(queries: string[]) {
@@ -780,16 +1014,18 @@ function topQueries(queries: string[]) {
 }
 
 function Bars({ data, keys }: { data: Record<string, string | number>[]; keys: { key: string; fill: string }[] }) {
+  const theme = useApp((s) => s.theme);
+  const ink = chartPalette(theme);
   if (!data.length) return <p className="text-sm text-muted">Nothing to chart.</p>;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="#e1e5ea" />
-        <XAxis dataKey="name" stroke="#6b7785" fontSize={11} interval={0} />
-        <YAxis allowDecimals={false} width={28} stroke="#6b7785" fontSize={11} />
-        <Tooltip cursor={{ fill: "#F2F5F9" }} />
+        <CartesianGrid vertical={false} stroke={ink.grid} />
+        <XAxis dataKey="name" stroke={ink.axis} fontSize={11} interval={0} />
+        <YAxis allowDecimals={false} width={28} stroke={ink.axis} fontSize={11} />
+        <Tooltip cursor={{ fill: ink.cursor }} contentStyle={{ background: ink.tipBg, border: `1px solid ${ink.tipBorder}`, color: ink.tipText, borderRadius: 8 }} />
         <Legend />
-        {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={14} />)}
+        {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={14} radius={[6, 6, 0, 0]} />)}
       </BarChart>
     </ResponsiveContainer>
   );

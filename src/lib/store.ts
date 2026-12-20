@@ -193,6 +193,7 @@ type State = {
   people: DeskPerson[];
   audit: AuditEvent[];
   tasks: Record<string, "open" | "drafted" | "live">;
+  theme: ThemeMode;
   hydrated: boolean;
   setProduct: (id: string, bu: Scope) => void;
   setBu: (bu: Scope) => void;
@@ -215,9 +216,29 @@ type State = {
   importRuns: (incoming: Analysis[]) => number;
   record: (email: string, action: AuditAction, detail: string) => void;
   setTask: (question: string, state: "open" | "drafted" | "live") => void;
+  setTheme: (theme: ThemeMode) => void;
   clearRuns: () => void;
   hydrate: () => void;
 };
+
+export type ThemeMode = "light" | "dark";
+
+const THEME_KEY = "jssi-theme";
+
+export function readStoredTheme(): ThemeMode {
+  if (typeof window === "undefined") return "light";
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === "dark" || saved === "light") return saved;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function applyTheme(theme: ThemeMode) {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#090e1a" : "#f1f5f9");
+}
 
 const KEY = "jssi-aeo-v1";
 const DESK = "jssi-desk";
@@ -239,6 +260,7 @@ export const useApp = create<State>((set, get) => ({
   people: seedPeople,
   audit: [],
   tasks: {},
+  theme: "light",
   hydrated: false,
   setProduct: (productId, bu) => {
     set({ productId, bu });
@@ -337,12 +359,20 @@ export const useApp = create<State>((set, get) => ({
     set({ tasks: { ...get().tasks, [question]: state } });
     persist(get());
   },
+  setTheme: (theme) => {
+    set({ theme });
+    if (typeof window === "undefined") return;
+    localStorage.setItem(THEME_KEY, theme);
+    applyTheme(theme);
+  },
   clearRuns: () => {
     set({ runs: [], openRunId: null });
     persist(get());
   },
   hydrate: () => {
     if (get().hydrated || typeof window === "undefined") return;
+    const theme = readStoredTheme();
+    applyTheme(theme);
     let deskEmail: string | null = null;
     let deskToken: string | null = null;
     try {
@@ -377,6 +407,7 @@ export const useApp = create<State>((set, get) => ({
           people: saved.people?.length ? saved.people : seedPeople,
           audit: saved.audit ?? [],
           tasks: saved.tasks ?? {},
+          theme,
           deskEmail,
           deskToken,
           hydrated: true,
@@ -386,7 +417,7 @@ export const useApp = create<State>((set, get) => ({
     } catch {
       /* ignore broken storage */
     }
-    set({ hydrated: true, deskEmail, deskToken });
+    set({ hydrated: true, deskEmail, deskToken, theme });
   },
 }));
 

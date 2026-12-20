@@ -10,9 +10,11 @@ import {
   Mail,
   Menu,
   Milestone,
+  Moon,
   Play,
   Search,
   Settings,
+  Sun,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -91,7 +93,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           )}
         >
           <div className={cn("flex items-center gap-3 px-4 pt-5", collapsed && "md:justify-center md:px-2")}>
-            <div className="grid size-9 shrink-0 place-items-center bg-pine font-serif text-lg text-pine-ink">
+            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-pine font-serif text-lg text-pine-ink">
               J
             </div>
             <div className={cn("min-w-0", collapsed && "md:hidden")}>
@@ -99,16 +101,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div className="mt-1 text-xs text-muted">jetsupport.com · AEO</div>
             </div>
             <button
-              className="ml-auto hidden size-8 place-items-center rounded-md text-muted hover:bg-chip md:grid"
+              className="ml-auto hidden size-8 place-items-center rounded-lg text-muted hover:bg-chip md:grid"
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setCollapsed(!collapsed)}
             >
               <ChevronLeft className={cn("size-4", collapsed && "rotate-180")} />
             </button>
+            <ThemeToggle className={cn("ml-1", collapsed && "md:hidden")} />
             <button className="ml-auto md:hidden" aria-label="Close" onClick={() => setRail(false)}>
               <X className="size-5" />
             </button>
           </div>
+
+          {collapsed && (
+            <div className="mt-3 hidden justify-center md:flex">
+              <ThemeToggle />
+            </div>
+          )}
 
           <div className={cn("px-3 pt-4", collapsed && "md:hidden")}>
             <div className="relative">
@@ -236,6 +245,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 {scopeOf(bu).full}
               </div>
             </div>
+            <ThemeToggle className="ml-auto" />
           </div>
           <main key={path} className="mx-auto w-full max-w-5xl overflow-x-hidden px-5 py-8 md:px-10 md:py-10">{children}</main>
           <GuideTray />
@@ -249,4 +259,23 @@ export function useFocus() {
   const productId = useApp((s) => s.productId);
   const bu = useApp((s) => s.bu);
   return { product: productById(productId), bu, unit: scopeOf(bu), productId };
+}
+
+function ThemeToggle({ className }: { className?: string }) {
+  const theme = useApp((s) => s.theme);
+  const setTheme = useApp((s) => s.setTheme);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  const dark = ready && theme === "dark";
+  return (
+    <button
+      type="button"
+      aria-label={dark ? "Switch to day mode" : "Switch to night mode"}
+      title={dark ? "Day" : "Night"}
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      className={cn("grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-card text-navy hover:bg-chip", className)}
+    >
+      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </button>
+  );
 }

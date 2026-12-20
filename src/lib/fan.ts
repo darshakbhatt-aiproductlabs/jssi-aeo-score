@@ -1,7 +1,7 @@
 import type { CiteRole } from "@/lib/judge";
 import { isRegulatoryUrl } from "@/lib/judge";
 import { hostOf, isOwned } from "@/lib/owned";
-import { cleanUrl } from "@/lib/score";
+import { cleanUrl, sourceLabel } from "@/lib/score";
 
 export type Gap = "cited" | "synthesis" | "retrieval" | "memory" | "unknown";
 export type CiteForm = "inline" | "unlinked" | "none";
@@ -45,7 +45,7 @@ export function fanBoard(rows: { text: string; fan?: Fan }[]) {
     if (!row.fan || row.fan.gap === "cited") continue;
     for (const cite of row.fan.cites) {
       if (isOwned(cite.url) || isRegulatoryUrl(cite.url)) continue;
-      const kind = cite.role === "rival-claim" ? archetype(hostOf(cite.url)) : archetype(hostOf(cite.url));
+      const kind = outreachLabel(cite.url);
       const current = pages.get(cite.url) ?? { n: 0, kind };
       current.n += 1;
       pages.set(cite.url, current);
@@ -66,7 +66,7 @@ export function fanBoard(rows: { text: string; fan?: Fan }[]) {
       cites: row.fan!.cites.map((cite) => ({ url: cite.url, role: roleWord(cite.role) })),
     })),
     hitlist: [...pages.entries()]
-      .map(([url, item]) => ({ url, host: hostOf(url), n: item.n, kind: outreachKind(item.kind) }))
+      .map(([url, item]) => ({ url, host: hostOf(url), n: item.n, kind: item.kind }))
       .sort((a, b) => b.n - a.n)
       .slice(0, 8),
   };
@@ -87,21 +87,13 @@ export function gapWord(gap: Gap) {
   return "No search";
 }
 
-function outreachKind(kind: string) {
-  if (kind === "Trade") return "Trade outreach";
-  if (kind === "Community") return "Community";
-  if (kind === "Manufacturer") return "OEM fact sheet";
-  if (kind === "Peer") return "Peer page";
-  return kind;
-}
-
-function archetype(host: string) {
-  if (/ainonline|aviationweek|flyingmag|bjtonline|businessjet/.test(host)) return "Trade";
-  if (/reddit|quora|youtube|stack|jetnet|vref|controller\.com|avbuyer|what2fly|guardianjet/.test(host)) return "Community";
-  if (/faa\.gov|ecfr\.gov|govinfo\.gov|law\.cornell\.edu|wikipedia|skybrary/.test(host)) return "Reference";
-  if (/geaerospace|rolls-royce|honeywell|rtx\.|txtav|bombardier|gulfstream|embraer|dassault/.test(host)) return "Manufacturer";
-  if (/campsystems|veryon|eap\.aero|standardaero|partsbase|ilsmart|willislease|wlfc\.global|bluetail|betterplane|aircraftcostcalculator/.test(host)) return "Peer";
-  return "Other";
+function outreachLabel(url: string) {
+  const label = sourceLabel(url);
+  if (label === "Trade Press") return "Trade outreach";
+  if (label === "OEM / Competitor") return "OEM / Peer";
+  if (label === "Broker / Valuation") return "Broker / Valuation";
+  if (label === "FAA / Regulatory") return "FAA / Regulatory";
+  return label;
 }
 
 export function stabilityOf(rows: { promptId: string; text: string; pass?: number; turn?: number; read?: string; named: boolean; cited: boolean; firstPick: boolean }[]) {

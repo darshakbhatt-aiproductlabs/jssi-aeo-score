@@ -76,22 +76,22 @@ function Dashboard() {
       )}
 
       <div className="mt-6 grid gap-4 md:grid-cols-4">
-        <article className="border border-line bg-card p-5">
+        <article className="rounded-xl border border-line bg-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">FIRST PICK</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.first}/${report.n}` : "—"}</p>
           <p className="mt-2 text-sm text-muted">{report ? "The buy" : "No run in this unit"}</p>
         </article>
-        <article className="border border-line bg-card p-5">
+        <article className="rounded-xl border border-line bg-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">OWNED URL</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.cited}/${report.n}` : prompts.length}</p>
           <p className="mt-2 text-sm text-muted">{report ? "jetsupport.com cited" : `${prompts.filter((p) => !p.asr).length} clean · ${prompts.filter((p) => p.asr).length} ASR`}</p>
         </article>
-        <article className="border border-line bg-card p-5">
+        <article className="rounded-xl border border-line bg-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">JOBS HELD</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.intel.jobsHeld}/${report.intel.jobs.filter((job) => job.result !== "empty").length}` : "—"}</p>
           <p className="mt-2 text-sm text-muted">{report ? `${report.intel.jobsWon} exclusive · ${report.intel.jobs.filter((job) => job.result === "shared").length} shared` : "No run in this unit"}</p>
         </article>
-        <article className="border border-line bg-card p-5">
+        <article className="rounded-xl border border-line bg-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">SHARE OF VOICE</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.share}%` : "—"}</p>
           <p className="mt-2 text-sm text-muted">{report ? report.engine : "Sample until a Glance"}</p>
@@ -100,7 +100,7 @@ function Dashboard() {
 
       {report && <p className="mt-4 max-w-3xl text-sm leading-relaxed">{report.intel.jobs.find((job) => job.result === "loss")?.why ?? report.narrative}</p>}
 
-      <section className="mt-4 border border-line bg-card p-5">
+      <section className="mt-4 rounded-xl border border-line bg-card p-5">
         <h2 className="font-serif text-2xl">Read the number before you brief it</h2>
         <p className="mt-3 text-sm leading-relaxed">{reading.mention}</p>
         <p className="mt-2 text-sm leading-relaxed">{reading.volume}</p>
@@ -123,7 +123,7 @@ function Dashboard() {
         </ul>
       </section>
 
-      <section className="mt-4 border border-line bg-card p-5">
+      <section className="mt-4 rounded-xl border border-line bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="font-serif text-2xl">
             Decision against operate
@@ -172,7 +172,7 @@ function Dashboard() {
         )}
       </section>
 
-      <section className="mt-4 border border-line bg-card p-5 md:p-6">
+      <section className="mt-4 rounded-xl border border-line bg-card p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 font-serif text-2xl">

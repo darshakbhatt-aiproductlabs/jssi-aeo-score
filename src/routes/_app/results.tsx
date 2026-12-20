@@ -124,8 +124,8 @@ function ResultsPage() {
       </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">The latest run opens first. All Runs is every saved Glance. History inside a report only compares the same questions.</p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className={cn("px-3 py-2 text-sm font-semibold", view === "active" ? "bg-navy text-white" : "border border-line bg-card")} onClick={() => setView("active")}>Active Report</button>
-        <button type="button" className={cn("px-3 py-2 text-sm font-semibold", view === "all" ? "bg-navy text-white" : "border border-line bg-card")} onClick={() => setView("all")}>All Runs ({runs.length || (showingSample ? 1 : 0)})</button>
+        <button type="button" className={cn("rounded-full px-3 py-2 text-sm font-semibold", view === "active" ? "bg-navy text-white" : "border border-line bg-card")} onClick={() => setView("active")}>Active Report</button>
+        <button type="button" className={cn("rounded-full px-3 py-2 text-sm font-semibold", view === "all" ? "bg-navy text-white" : "border border-line bg-card")} onClick={() => setView("all")}>All Runs ({runs.length || (showingSample ? 1 : 0)})</button>
       </div>
       <input
         ref={fileRef}
@@ -265,7 +265,7 @@ function DeleteDialog({ run, deskEmail, deskToken, onClose, onDeleted }: { run: 
   const [busy, setBusy] = useState(false);
   const label = run.name || productById(run.productId).name;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
       <form
         className="w-full max-w-md border border-line bg-card p-5"
         onClick={(e) => e.stopPropagation()}

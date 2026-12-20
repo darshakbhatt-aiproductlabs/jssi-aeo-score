@@ -474,7 +474,7 @@ export function GuideTray() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-navy/30" onClick={() => setGuide(null)}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setGuide(null)}>
       <aside className="h-full w-full max-w-md overflow-auto border-l border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>

@@ -587,7 +587,7 @@ function RunsPage() {
       )}
 
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-navy/40 p-4" onClick={() => setAddOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4" onClick={() => setAddOpen(false)}>
           <div className="mt-8 max-h-[80vh] w-full max-w-xl overflow-auto border border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-serif text-2xl">Add a custom question</h2>
@@ -606,7 +606,7 @@ function RunsPage() {
       )}
 
       {inspect && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-navy/40 p-4" onClick={() => setInspect(null)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4" onClick={() => setInspect(null)}>
           <div className="mt-10 max-h-[80vh] w-full max-w-2xl overflow-auto border border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-serif text-2xl">{inspect === "run" ? runName || "This run" : inspect.intent}</h2>

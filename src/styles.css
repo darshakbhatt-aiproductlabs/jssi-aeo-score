@@ -2,31 +2,73 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #e8edf3;
-  --color-rail: #f7f8fa;
-  --color-ink: #353d47;
+  --color-paper: #f1f5f9;
+  --color-rail: #ffffff;
+  --color-ink: #0f172a;
   --color-navy: #162852;
-  --color-muted: #6b7785;
-  --color-faint: #6b7785;
-  --color-line: #e1e5ea;
+  --color-brand: #162852;
+  --color-muted: #64748b;
+  --color-faint: #64748b;
+  --color-line: #e2e8f0;
   --color-card: #ffffff;
   --color-pine: #162852;
   --color-pine-ink: #ffffff;
-  --color-pine-soft: #e2e7ef;
-  --color-chip: #f2f5f9;
+  --color-pine-soft: #e8eef8;
+  --color-chip: #eef2f7;
   --color-brass: #b7791f;
   --color-danger: #b4322b;
-  --color-link: #4e84b5;
+  --color-link: #3b6f9a;
   --color-cta: #f8971d;
   --color-success: #2e7d5b;
   --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+}
+
+html[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+  --color-paper: #090e1a;
+  --color-rail: #0d1526;
+  --color-card: #111b30;
+  --color-chip: #1a2742;
+  --color-line: #1e2d4a;
+  --color-ink: #e2e8f0;
+  --color-navy: #f8fafc;
+  --color-muted: #94a3b8;
+  --color-faint: #7c8da6;
+  --color-pine-soft: #172542;
+  --color-brass: #fbbf24;
+  --color-danger: #f87171;
+  --color-link: #38bdf8;
+  --color-success: #34d399;
+  --color-cta: #f8971d;
+}
+
+/* Filled navy controls stay brand-dark so white labels stay readable at night. */
+html[data-theme="dark"] .bg-navy,
+html.dark .bg-navy {
+  background-color: #162852;
+}
+
+html[data-theme="dark"] .text-pine,
+html.dark .text-pine {
+  color: #7dd3fc;
+}
+
+html[data-theme="dark"] .bg-pine,
+html.dark .bg-pine {
+  background-color: #162852;
+}
+
+html[data-theme="dark"] .text-pine-ink,
+html.dark .text-pine-ink {
+  color: #ffffff;
 }
 
 @layer base {
@@ -55,14 +97,12 @@
   }
 }
 
-.rounded-full,
-.shadow-sm,
-.shadow,
-.shadow-xl {
-  border-radius: 0;
-  box-shadow: none;
+.bg-card {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(22, 40, 82, 0.05);
 }
 
-.bg-card {
-  box-shadow: 0 1px 2px rgba(13, 24, 47, 0.05), 0 14px 36px rgba(22, 40, 82, 0.08);
+html[data-theme="dark"] .bg-card,
+html.dark .bg-card {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 14px 32px rgba(0, 0, 0, 0.28);
 }

@@ -23,7 +23,7 @@ export function ReportPanel({
 }) {
   const ref = useRef<HTMLElement>(null);
   return (
-    <section ref={ref} className="overflow-visible border border-line bg-card p-4">
+    <section ref={ref} className="overflow-visible rounded-xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -34,7 +34,7 @@ export function ReportPanel({
         </div>
         <button
           type="button"
-          className="border border-line bg-paper px-2 py-1 text-xs font-semibold text-navy"
+          className="rounded-lg border border-line bg-paper px-2 py-1 text-xs font-semibold text-navy"
           onClick={() => {
             if (ref.current) void downloadShot(ref.current, report, slug);
           }}

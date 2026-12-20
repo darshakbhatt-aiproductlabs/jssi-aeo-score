@@ -73,7 +73,8 @@ export async function downloadPpt(report: Report) {
 
 export async function downloadShot(node: HTMLElement, report: Report, suffix?: string) {
   const { toPng } = await import("html-to-image");
-  const data = await toPng(node, { backgroundColor: "#ffffff", pixelRatio: 2 });
+  const dark = document.documentElement.dataset.theme === "dark" || document.documentElement.classList.contains("dark");
+  const data = await toPng(node, { backgroundColor: dark ? "#111b30" : "#ffffff", pixelRatio: 2 });
   const link = document.createElement("a");
   link.href = data;
   link.download = `${fileName(report)}${suffix ? `-${suffix}` : ""}.png`;
