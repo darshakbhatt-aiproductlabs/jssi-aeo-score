@@ -12,6 +12,7 @@ export function ReportPanel({
   report,
   children,
   toolbar,
+  actions,
 }: {
   title: string;
   subtitle?: string;
@@ -20,6 +21,7 @@ export function ReportPanel({
   report: Report;
   children: ReactNode;
   toolbar?: ReactNode;
+  actions?: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   return (
@@ -32,7 +34,9 @@ export function ReportPanel({
           </div>
           {subtitle && <p className="mt-1 max-w-3xl text-sm text-muted">{subtitle}</p>}
         </div>
-        <button
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          <button
           type="button"
           className="rounded-lg border border-line bg-paper px-2 py-1 text-xs font-semibold text-navy"
           onClick={() => {
@@ -41,6 +45,7 @@ export function ReportPanel({
         >
           PNG
         </button>
+        </div>
       </div>
       {toolbar}
       <div className="mt-3 overflow-visible">{children}</div>

@@ -8,6 +8,8 @@ import { analyzeRun, JUDGE_FALSE, type Intel } from "@/lib/intelligence";
 import { fanBoard, fanFrom, type Fan } from "@/lib/fan";
 import { isRegulatoryQuestion, isRegulatoryUrl } from "@/lib/judge";
 import { personaLabel } from "@/data/market";
+import { unitOfPrompt } from "@/lib/field";
+import type { Bu } from "@/data/bus";
 
 export type Standing = {
   name: string;
@@ -171,6 +173,7 @@ export type QuestionAudit = {
   asr: boolean;
   persona: string;
   moment: string;
+  bu: Bu;
   passes: number;
   named: number;
   cited: number;
@@ -952,6 +955,7 @@ function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[], foll
     asr: row.asr,
     persona: row.persona ? personaLabel(row.persona) : "—",
     moment: row.moment ?? "",
+    bu: unitOfPrompt(id, row.text, row.moment, row.intent),
     passes: passes.length,
     named: passes.filter((item) => item.named).length,
     cited: passes.filter((item) => item.cited).length,

@@ -79,6 +79,14 @@ export function roleWord(role?: string) {
   return "";
 }
 
+export const FAN_FLOW = [
+  { key: "searches", label: "Web searches", phase: "Top of funnel" },
+  { key: "opened", label: "Retrieval", phase: "A JSSI page was opened" },
+  { key: "named", label: "Synthesis", phase: "Named or cited in the answer" },
+  { key: "cited", label: "Citation", phase: "A JSSI URL was attached" },
+  { key: "top", label: "Recommendation", phase: "Top or co-pick" },
+] as const;
+
 export function gapWord(gap: Gap) {
   if (gap === "cited") return "Cited";
   if (gap === "synthesis") return "Read, not cited";

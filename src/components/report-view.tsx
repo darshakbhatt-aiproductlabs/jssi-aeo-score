@@ -13,7 +13,7 @@ import { stabilityOf } from "@/lib/fan";
 import { isRegulatoryUrl } from "@/lib/judge";
 import { isOwned } from "@/lib/owned";
 import { chartPalette } from "@/lib/chart-theme";
-import { BuyerModule, CitationsMap, FanExplorer, Handoff, ImpactCard, ProjectionBar, isManualName, mentionLine } from "@/components/report-drill";
+import { BuyerModule, CitationsMap, FanExplorer, Handoff, ImpactCard, ProjectionBar, actionBrief, isManualName, mentionLine } from "@/components/report-drill";
 import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 import type { Verdict } from "@/lib/intelligence";
 
@@ -163,7 +163,7 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
 function FanSection({ report, run, mode }: { report: Report; run: Analysis; mode: "executive" | "detailed" }) {
   const recorded = report.fan?.recorded ?? 0;
   return (
-    <ReportPanel title="AI search fan-out" subtitle="From the search the model ran, to the page it opened, to the sentence it kept. Click a bar, a leak, or a search to see the answers." topic="fanout" slug="fanout" report={report}>
+    <ReportPanel title="AI search fan-out" subtitle="Top of funnel is the web search. Retrieval, synthesis, citation, then the recommendation. Click a stage, a leak, a missed search, or a business unit." topic="fanout" slug="fanout" report={report}>
       <FanExplorer report={report} run={run} mode={mode} />
       {mode === "detailed" && recorded > 0 && report.fan && <FanDetail run={run} />}
     </ReportPanel>
@@ -287,10 +287,25 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
   const ranked = report.audits
     .filter((item) => item.severity > 0 && item.status !== "regulatory")
     .sort((a, b) => b.weight * b.severity - a.weight * a.severity || b.weight - a.weight);
+  const [copied, setCopied] = useState(false);
+  async function copyBrief() {
+    try {
+      await navigator.clipboard.writeText(actionBrief(report, ranked));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
   return (
-    <section>
-      <h2 id="fixes" className="font-serif text-2xl text-navy">What to fix next</h2>
-      <div className="mt-3"><ProjectionBar report={report} ranked={ranked} /></div>
+    <ReportPanel
+      title="What to fix next"
+      subtitle="Prioritized actions ranked by buyer weight and citation upside."
+      topic="actions"
+      slug="what-to-fix"
+      report={report}
+      actions={<button type="button" className="rounded-lg border border-navy px-2 py-1 text-xs font-semibold text-navy" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy Action Brief (Markdown)"}</button>}
+    >
+      <div id="fixes"><ProjectionBar report={report} ranked={ranked} /></div>
       {mode === "executive" ? (
         <div className="mt-3 space-y-3">
           {ranked.slice(0, 3).map((item, index) => (
@@ -314,7 +329,7 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
           <ActionQueues report={report} />
         </>
       )}
-    </section>
+    </ReportPanel>
   );
 }
 
@@ -394,7 +409,7 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
   const [open, setOpen] = useState<string | null>(null);
   const [pass, setPass] = useState(0);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | "flagged" | "passed">("all");
+  const [status, setStatus] = useState<"all" | "passed" | "flagged" | "regulatory">("all");
   const [intent, setIntent] = useState("all");
   const [gap, setGap] = useState("all");
   const [splitsOnly, setSplitsOnly] = useState(false);
@@ -402,8 +417,9 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
   const intents = [...new Set(audits.map((item) => item.intent).filter(Boolean))];
   const shown = audits.filter((item) => {
     if (query && !`${item.question} ${item.persona}`.toLowerCase().includes(query.toLowerCase())) return false;
-    if (status === "flagged" && item.severity <= 0) return false;
+    if (status === "flagged" && !["missed", "dropped", "nolink", "diff", "error"].includes(item.status)) return false;
     if (status === "passed" && item.status !== "top" && item.status !== "co") return false;
+    if (status === "regulatory" && item.status !== "regulatory") return false;
     if (intent !== "all" && item.intent !== intent) return false;
     if (gap !== "all") {
       const gaps = item.models.flatMap((model) => model.rows.map((row) => row.fan?.gap));
@@ -413,16 +429,27 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
     if (splitsOnly && !item.models.some((model) => model.name === "Model 2")) return false;
     return true;
   });
+  const passCount = audits.filter((item) => item.status === "top" || item.status === "co").length;
+  const flagCount = audits.filter((item) => ["missed", "dropped", "nolink", "diff", "error"].includes(item.status)).length;
+  const regCount = audits.filter((item) => item.status === "regulatory").length;
+  const pills: { id: typeof status; label: string }[] = [
+    { id: "all", label: `All (${audits.length})` },
+    { id: "passed", label: `Passed (${passCount})` },
+    { id: "flagged", label: `Flagged (${flagCount})` },
+    { id: "regulatory", label: `Regulatory (${regCount})` },
+  ];
   return (
     <div className="mt-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {pills.map((pill) => (
+          <button key={pill.id} type="button" onClick={() => setStatus(pill.id)} className={status === pill.id ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"}>
+            {pill.label}
+          </button>
+        ))}
+      </div>
       {mode === "detailed" && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search questions..." className="min-w-48 border border-line bg-card px-3 py-2 text-sm" />
-          <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="border border-line bg-card px-3 py-2 text-sm">
-            <option value="all">All statuses</option>
-            <option value="flagged">Flagged only</option>
-            <option value="passed">Passed only</option>
-          </select>
           <select value={intent} onChange={(e) => setIntent(e.target.value)} className="border border-line bg-card px-3 py-2 text-sm">
             <option value="all">All intents</option>
             {intents.map((item) => <option key={item}>{item}</option>)}
@@ -452,16 +479,19 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
             {shown.map((item) => {
               const diffs = [...new Set(item.models.flatMap((model) => model.rows.flatMap((row) => row.judge?.differentiatorsPresent ?? [])))];
               const violations = [...new Set(item.models.flatMap((model) => model.rows.flatMap((row) => row.judge?.truthCardViolations ?? [])))];
+              const dense = mode !== "detailed" && status !== "all" && open !== item.promptId;
               return (
                 <Fragment key={item.promptId}>
                   <tr id={`audit-${item.promptId}`} className="border-t border-line align-top">
                     <td className="px-3 py-3">
                       <p className="font-medium text-navy">{item.question}</p>
-                      <p className="mt-1 text-xs text-muted">{item.intent} · {item.persona} · {item.weight}×{item.asr ? " · spoken wording" : ""}</p>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {gapPill(item) && <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-navy">{gapPill(item)}</span>}
-                        {item.severity > 0 && <a href={`#fix-${item.promptId}`} className="text-sm font-semibold text-link">View fix →</a>}
-                      </div>
+                      <p className="mt-1"><span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-navy">{item.intent} · {item.persona} · {item.weight}×{item.asr ? " · spoken" : ""}</span></p>
+                      {!dense && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {gapPill(item) && <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-navy">{gapPill(item)}</span>}
+                          {item.severity > 0 && <a href={`#fix-${item.promptId}`} className="text-sm font-semibold text-link">View fix →</a>}
+                        </div>
+                      )}
                       <button
                         className="mt-2 text-sm font-semibold text-link"
                         onClick={() => {
@@ -474,23 +504,35 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
                     </td>
                     <td className="px-3 py-3">
                       <FlagBadge status={item.status} />
-                      {mode === "detailed" && diffs.length > 0 && <p className="mt-2 text-xs text-muted">Differentiators: {diffs.join(", ")}</p>}
-                      {mode === "detailed" && violations.length > 0 && <p className="mt-1 text-xs text-danger">Truth card: {violations.join(", ")}</p>}
+                      {!dense && mode === "detailed" && diffs.length > 0 && <p className="mt-2 text-xs text-muted">Differentiators: {diffs.join(", ")}</p>}
+                      {!dense && mode === "detailed" && violations.length > 0 && <p className="mt-1 text-xs text-danger">Truth card: {violations.join(", ")}</p>}
                     </td>
                     <td className="px-3 py-3 text-xs">
-                      {item.models.map((model) => (
-                        <div key={model.name} className="mb-2 last:mb-0">
-                          <p className="font-semibold text-navy">{model.name}</p>
-                          <p className="mt-1 flex flex-wrap items-center gap-2 text-muted">
-                            <PassDots hit={model.cited} total={model.n} tone="#34d399" /> Cited {model.cited}/{model.n}
-                          </p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-muted">
-                            <PassDots hit={model.named} total={model.n} tone="#38bdf8" /> Named {model.named}/{model.n}
-                          </p>
-                        </div>
-                      ))}
+                      {dense ? (
+                        <p className="flex flex-wrap items-center gap-x-2 text-muted">
+                          {item.models.map((model, index) => (
+                            <span key={model.name} className="inline-flex items-center gap-1">
+                              {index > 0 && <span className="text-faint">|</span>}
+                              {shortModel(model.name)}
+                              <PassDots hit={model.cited} total={model.n} tone="#34d399" />
+                            </span>
+                          ))}
+                        </p>
+                      ) : (
+                        item.models.map((model) => (
+                          <div key={model.name} className="mb-2 last:mb-0">
+                            <p className="font-semibold text-navy">{model.name}</p>
+                            <p className="mt-1 flex flex-wrap items-center gap-2 text-muted">
+                              <PassDots hit={model.cited} total={model.n} tone="#34d399" /> Cited {model.cited}/{model.n}
+                            </p>
+                            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-muted">
+                              <PassDots hit={model.named} total={model.n} tone="#38bdf8" /> Named {model.named}/{model.n}
+                            </p>
+                          </div>
+                        ))
+                      )}
                     </td>
-                    <td className="px-3 py-3 text-muted">{item.why}</td>
+                    <td className={`px-3 py-3 text-muted ${dense ? "line-clamp-2" : ""}`}>{item.why}</td>
                   </tr>
                   {open === item.promptId && (
                     <tr className="border-t border-line bg-rail">
@@ -580,6 +622,14 @@ function polarityWord(value: string) {
   if (value === "caveated") return "Named with a caveat";
   if (value === "excluded") return "Left out";
   return value;
+}
+
+function shortModel(name: string) {
+  if (/luna/i.test(name)) return "Luna";
+  if (/sol/i.test(name)) return "Sol";
+  if (/terra/i.test(name)) return "Terra";
+  if (/astra/i.test(name)) return "Astra";
+  return name.replace(/^GPT-[\d.]+\s*/i, "").split(" ")[0] || name;
 }
 
 function gapPill(item: QuestionAudit) {

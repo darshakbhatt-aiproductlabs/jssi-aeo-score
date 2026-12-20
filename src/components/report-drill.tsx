@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
 import { GuideButton } from "@/components/guide";
+import { CHAIN, chainIdOf, chainLabel, unitOfPrompt, type ChainId } from "@/lib/field";
+import { FAN_FLOW } from "@/lib/fan";
 import { chartPalette } from "@/lib/chart-theme";
 import { isOwned } from "@/lib/owned";
 import type { QuestionAudit, Report } from "@/lib/report";
-import { cleanUrl } from "@/lib/score";
+import { cleanUrl, sourceKind } from "@/lib/score";
 import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 
 type Stage = { key: string; label: string; n: number };
@@ -12,6 +14,7 @@ type Stage = { key: string; label: string; n: number };
 export function FanExplorer({ report, run, mode }: { report: Report; run: Analysis; mode: "executive" | "detailed" }) {
   const fan = report.fan;
   const recorded = fan?.recorded ?? 0;
+  const custom = useApp((s) => s.custom);
   const [unit, setUnit] = useState<"responses" | "questions">(recorded > 0 ? "responses" : "questions");
   const [pick, setPick] = useState<string | null>(null);
   const responses = responseStages(run.rows ?? []);
@@ -19,8 +22,13 @@ export function FanExplorer({ report, run, mode }: { report: Report; run: Analys
   const view = unit === "responses" && responses.n > 0 ? responses : questions;
   const missed = topQueries((fan?.questions ?? []).filter((item) => item.gap === "retrieval").flatMap((item) => item.queries));
   const rows = (run.rows ?? []).filter((row) => (row.turn ?? 1) === 1);
+  const buOf = new Map(custom.map((row) => [row.id, row.bu]));
   function toggle(key: string) {
     setPick((current) => (current === key ? null : key));
+  }
+  function openChain(id: ChainId) {
+    window.dispatchEvent(new CustomEvent("jssi-chain", { detail: id }));
+    document.getElementById("buyer-chain")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   return (
     <>
@@ -32,7 +40,18 @@ export function FanExplorer({ report, run, mode }: { report: Report; run: Analys
         <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm text-muted">Web search fan-out telemetry was not captured on this legacy run. Switch to By Questions for the scorecard view.</p>
       ) : (
         <>
+          <p className="mb-2 text-xs text-muted">Top of funnel is the search. Bottom of funnel is the recommendation. Citation is always inside Synthesis, so that step never exceeds 100%.</p>
           <FunnelBars stages={view.stages} total={view.n} active={pick} onPick={toggle} />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {CHAIN.map((step) => {
+              const n = report.audits.filter((item) => chainIdOf(item, buOf.get(item.promptId)) === step.id).length;
+              return (
+                <button key={step.id} type="button" onClick={() => openChain(step.id)} className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs font-semibold text-navy">
+                  {step.subject} · {n}
+                </button>
+              );
+            })}
+          </div>
           {fan && recorded > 0 && (
             <div className="mt-3 grid gap-3 md:grid-cols-3">
               <Leak title="Never found" note="Retrieval gap. The model searched and never opened a JSSI page." n={fan.retrieval} total={recorded} tone="rose" active={pick === "retrieval"} onClick={() => toggle("retrieval")} />
@@ -155,26 +174,50 @@ function FunnelBars({ stages, total, active, onPick }: { stages: Stage[]; total:
 
 export function BuyerModule({ report, run }: { report: Report; run: Analysis }) {
   const theme = useApp((s) => s.theme);
+  const custom = useApp((s) => s.custom);
   const ink = chartPalette(theme);
+  const buOf = new Map(custom.map((row) => [row.id, row.bu]));
   const [view, setView] = useState<"chain" | "stage">("chain");
+  const [spoke, setSpoke] = useState<string | null>(null);
   const [stage, setStage] = useState<string | null>(null);
   const [splits, setSplits] = useState(false);
   const [truth, setTruth] = useState(false);
-  const data = view === "chain" ? chainSpokes(report.audits) : stageSpokes(report.audits);
+  const data = view === "chain" ? chainSpokes(report.audits, buOf) : stageSpokes(report.audits);
   const owners = ["HCM · Conklin", "HCM · Transfer", "Conklin · Capital", "Traxxall · PartsHub"];
   const splitRows = report.secondRead.filter((row) => !row.same);
   const agreed = report.secondRead.length - splitRows.length;
   const alerts = report.intel.claims.filter((claim) => claim.verdict === "wrong" || claim.verdict === "wrong-argument");
+  const spokeQuestions = spoke ? report.audits.filter((item) => chainIdOf(item, buOf.get(item.promptId)) === spoke) : [];
+  useEffect(() => {
+    const onChain = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      setView("chain");
+      setSpoke(id);
+    };
+    window.addEventListener("jssi-chain", onChain);
+    return () => window.removeEventListener("jssi-chain", onChain);
+  }, []);
   return (
-    <div className="space-y-4">
+    <div id="buyer-chain" className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={view === "chain" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold"} onClick={() => setView("chain")}>By Acquisition Chain / BU (6 spokes)</button>
+        <button type="button" className={view === "chain" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold"} onClick={() => setView("chain")}>Top of funnel → in service (6 spokes)</button>
         <button type="button" className={view === "stage" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold"} onClick={() => setView("stage")}>By Buyer Stage (4 spokes)</button>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div className="h-80 rounded-xl border border-line bg-paper p-2">
           <ResponsiveContainer width="100%" height="100%">
-            <RadarChart data={data} cx="50%" cy="50%" outerRadius="68%">
+            <RadarChart
+              data={data}
+              cx="50%"
+              cy="50%"
+              outerRadius="62%"
+              onClick={(state) => {
+                if (view !== "chain") return;
+                const label = (state as { activeLabel?: string } | undefined)?.activeLabel;
+                const hit = CHAIN.find((step) => step.subject === label);
+                if (hit) setSpoke((current) => (current === hit.id ? null : hit.id));
+              }}
+            >
               <PolarGrid stroke={ink.grid} />
               <PolarAngleAxis dataKey="subject" tick={(props) => <RadarTick {...props} fill={ink.axis} />} />
               <PolarRadiusAxis domain={[0, 100]} tick={{ fill: ink.axis, fontSize: 10 }} stroke={ink.grid} />
@@ -186,14 +229,33 @@ export function BuyerModule({ report, run }: { report: Report; run: Analysis }) 
           </ResponsiveContainer>
         </div>
         <ul className="space-y-2 text-sm">
-          {data.map((spoke) => (
-            <li key={spoke.subject} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
-              <span className="font-semibold text-navy">{spoke.subject}</span>
-              <span className="text-xs text-muted">{spoke.tested} tested · coverage {spoke.coverage}% · visibility {spoke.visibility}%</span>
-            </li>
-          ))}
+          {data.map((item) => {
+            const on = view === "chain" && spoke === item.id;
+            return (
+              <li key={item.subject}>
+                <button type="button" onClick={() => view === "chain" && item.id && setSpoke(on ? null : item.id)} className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left ${on ? "border-link bg-pine-soft" : "border-line"}`}>
+                  <span className="font-semibold text-navy">{item.subject}</span>
+                  <span className="text-right text-xs text-muted">{item.tested ? `${item.tested} tested · coverage ${item.coverage}% · visibility ${item.visibility}%` : "0 tested · 0% coverage"}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </div>
+      {view === "chain" && spoke && (
+        <div className="rounded-xl border-2 border-link bg-paper p-3">
+          <p className="text-sm font-semibold text-navy">{chainLabel(spoke as ChainId)} · {spokeQuestions.length} question{spokeQuestions.length === 1 ? "" : "s"}</p>
+          <ul className="mt-2 space-y-2 text-sm">
+            {spokeQuestions.map((item) => (
+              <li key={item.promptId}>
+                <a href={`#audit-${item.promptId}`} className="font-medium text-navy">{item.question}</a>
+                <p className="text-xs text-muted">{item.intent} · {item.why}</p>
+              </li>
+            ))}
+            {spokeQuestions.length === 0 && <li className="text-muted">0 questions — untested in this run.</li>}
+          </ul>
+        </div>
+      )}
       <div className="grid gap-2 md:grid-cols-4">
         {report.intel.jobs.map((job, index) => {
           const mine = auditsForStage(report.audits, job.id);
@@ -307,14 +369,26 @@ export function ImpactCard({ item, index, report }: { item: QuestionAudit; index
       <h3 className="mt-2 font-serif text-xl text-navy">{item.question}</h3>
       <p className="mt-2 text-sm"><span className="font-semibold text-navy">Action. </span>{item.needs[0] || "Put the answer on the page below."}</p>
       <p className="mt-2 text-sm"><span className="font-semibold text-navy">Why it matters. </span>{copy.why}</p>
-      <p className="mt-1 break-all text-sm"><span className="font-semibold text-navy">Target. </span>{item.proposedUrl || item.targetTitle || "Canonical hub for this unit"}</p>
+      <div className="mt-3 rounded-xl border border-line bg-paper p-3 text-sm">
+        <p className="text-xs font-semibold tracking-wide text-faint">WHAT THIS PAGE LACKS TODAY</p>
+        <p className="mt-2 font-semibold text-navy">Search retrieval gap</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">{copy.retrieval.map((line) => <li key={line}>{line}</li>)}</ul>
+        <p className="mt-2 font-semibold text-navy">Content and proof gap</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">{copy.content.map((line) => <li key={line}>{line}</li>)}</ul>
+        <p className="mt-2 font-semibold text-navy">Schema and structure gap</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">{copy.schema.map((line) => <li key={line}>{line}</li>)}</ul>
+      </div>
+      <p className="mt-2 break-all text-sm"><span className="font-semibold text-navy">Target. </span>{item.proposedUrl || item.targetTitle || "Canonical hub for this unit"}</p>
       <button type="button" className="mt-3 text-sm font-semibold text-link" onClick={() => setOpen((value) => !value)}>{open ? "Hide content outline" : "Recommended content outline"}</button>
       {open && (
         <div className="mt-2 rounded-xl border border-line bg-paper p-3 text-sm">
-          <p className="font-semibold text-navy">H2. {copy.h2}</p>
-          <p className="mt-2">{copy.opening}</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-            {copy.proof.map((line) => <li key={line}>{line}</li>)}
+          <p className="font-semibold text-navy">Target H1. {copy.h1}</p>
+          <p className="mt-2 font-semibold text-navy">H2. {copy.h2}</p>
+          <p className="mt-2 text-xs font-semibold tracking-wide text-faint">40–60 WORD OPENING</p>
+          <p className="mt-1">{copy.opening}</p>
+          <p className="mt-3 font-semibold text-navy">FAQ questions to add</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
+            {copy.faqs.map((line) => <li key={line}>{line}</li>)}
           </ul>
         </div>
       )}
@@ -351,9 +425,11 @@ export function CitationsMap({ report }: { report: Report }) {
   const total = slices.reduce((sum, item) => sum + item.n, 0) || 1;
   const domains = report.domains.filter((domain) => pill === "All" || domainWord(domain.kind) === pill);
   const regs = report.domains.filter((domain) => domainWord(domain.kind) === "FAA / Regulatory");
-  const regUrls = report.audits.flatMap((item) => item.sources.filter((source) => /faa\.gov|govinfo|ecfr|faasafety/i.test(source.host)).map((source) => source.url));
+  const cited = citeRows(report);
+  const regUrls = cited.filter((item) => item.label === "FAA / Regulatory").map((item) => item.url);
   const rules = extractRules(regUrls, report.audits);
-  const detail = host ? report.audits.flatMap((item) => item.sources.filter((source) => source.host === host).map((source) => ({ ...source, question: item.question }))) : [];
+  const detail = cited.filter((item) => (pill === "All" || item.label === pill) && (!host || item.host === host));
+  const showDetail = pill !== "All" || Boolean(host);
   return (
     <div className="rounded-xl border border-line bg-card p-4">
       <div className="flex items-center gap-2">
@@ -362,37 +438,58 @@ export function CitationsMap({ report }: { report: Report }) {
       </div>
       <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-chip">
         {slices.map((item) => (
-          <button key={item.label} type="button" title={`${item.label} ${item.n}`} onClick={() => setPill(item.label)} style={{ width: `${(item.n / total) * 100}%`, background: sliceColor(item.label) }} />
+          <button key={item.label} type="button" title={`${item.label} ${item.n}`} onClick={() => { setPill(item.label); setHost(null); }} style={{ width: `${(item.n / total) * 100}%`, background: sliceColor(item.label) }} />
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className={pill === "All" ? "rounded-full bg-pine px-2 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-2 py-1 text-xs font-semibold"} onClick={() => setPill("All")}>All</button>
+      <ul className="mt-3 space-y-1.5">
+        {LEGEND.map((item) => (
+          <li key={item.label} className="flex items-start gap-2 text-xs text-muted">
+            <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{ background: item.color }} />
+            <span><span className="font-semibold text-navy">{item.label}.</span> {item.note}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={pill === "All" ? "rounded-full bg-pine px-2 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-2 py-1 text-xs font-semibold"} onClick={() => { setPill("All"); setHost(null); }}>All</button>
         {slices.map((item) => (
-          <button key={item.label} type="button" className={pill === item.label ? "rounded-full bg-pine px-2 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-2 py-1 text-xs font-semibold"} onClick={() => setPill(item.label)}>{item.label} · {Math.round((item.n / total) * 100)}%</button>
+          <button key={item.label} type="button" className={pill === item.label ? "rounded-full bg-pine px-2 py-1 text-xs font-semibold text-pine-ink" : "rounded-full border border-line bg-paper px-2 py-1 text-xs font-semibold text-navy"} onClick={() => { setPill(item.label); setHost(null); }}>
+            <span className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: sliceColor(item.label) }} />
+            {item.label} · {Math.round((item.n / total) * 100)}%
+          </button>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {domains.map((domain) => (
-          <button key={domain.host} type="button" onClick={() => setHost(host === domain.host ? null : domain.host)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${host === domain.host ? "border-link bg-pine-soft text-navy" : "border-line bg-paper text-navy"}`}>{domain.host} · {domain.count}</button>
+          <button key={domain.host} type="button" onClick={() => { setHost(host === domain.host ? null : domain.host); setPill(domainWord(domain.kind)); }} className={`rounded-full border px-3 py-1 text-xs font-semibold ${host === domain.host ? "border-link bg-pine-soft text-navy" : "border-line bg-paper text-navy"}`}>
+            <span className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: sliceColor(domainWord(domain.kind)) }} />
+            {domain.host} · {domain.count}
+          </button>
         ))}
         {domains.length === 0 && <p className="text-sm text-muted">No URL was attached.</p>}
       </div>
-      {host && (
+      {showDetail && (
         <ul className="mt-3 space-y-2 text-sm">
           {detail.map((item) => (
             <li key={`${item.url}-${item.question}`} className="border-t border-line pt-2">
-              <a className="break-all text-link" href={cleanUrl(item.url)} target="_blank" rel="noreferrer">{cleanUrl(item.url)}</a>
+              <a className="break-all text-link" href={item.url} target="_blank" rel="noreferrer">{item.url}</a>
               <p className="text-xs text-muted">{item.question}</p>
-              <p className="text-xs text-faint">{item.label} · {roleFor(report, item.url)}</p>
+              <p className="text-xs text-faint">{item.label} · {item.role}</p>
             </li>
           ))}
-          {detail.length === 0 && <li className="text-sm text-muted">No question-level URL for that host.</li>}
+          {detail.length === 0 && <li className="text-sm text-muted">No question-level URL for that slice. The host was counted, but the answer did not keep a clean link.</li>}
         </ul>
       )}
       {regs.length > 0 && (
         <div className="mt-4 rounded-xl border border-line bg-paper p-3 text-sm">
           <p className="font-semibold text-navy">How to leverage Government / FAA citations</p>
-          <p className="mt-2 text-muted">AI anchors maintenance compliance answers in FAA and eCFR authorities{rules.length ? ` (${rules.join(", ")})` : ""}. Do not try to outrank {regs.map((item) => item.host).join(", ")}. Publish an FAA Compliance Companion Guide on jetsupport.com or traxxall.com that cites {rules.length ? rules.join(", ") : "the circulars and parts the model already used"}, and explain how JSSI and Traxxall keep return-to-service and AD records audit-ready. That is how JSSI gets co-cited beside the regulation.</p>
+          <p className="mt-2 text-muted">Do not try to outrank {regs.map((item) => item.host).join(", ")}. AI already trusts those authorities. The win is a JSSI or Traxxall page that is co-cited beside them.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
+            <li>Rules found in this run: {rules.length ? rules.join(", ") : "cite the exact section the model already used"}.</li>
+            <li>Publish an FAA Compliance Companion Guide on jetsupport.com or traxxall.com.</li>
+            <li>H1: the compliance question a director of maintenance actually asks.</li>
+            <li>Opening: quote {rules[0] || "the regulation"} in the first 60 words, then say how JSSI and Traxxall keep return-to-service and AD records audit-ready.</li>
+            <li>Add FAQPage JSON-LD and a dated update. Link the government URL. Do not copy the regulation as if JSSI wrote it.</li>
+          </ul>
         </div>
       )}
     </div>
@@ -455,8 +552,9 @@ function verdictWord(verdict: string) {
 
 function RadarTick({ x = 0, y = 0, payload, fill }: { x?: number; y?: number; payload?: { value?: string }; fill?: string }) {
   const raw = payload?.value ?? "";
-  const [head, rest] = raw.split(" (");
-  const tail = rest ? rest.replace(/\)$/, "") : "";
+  const parts = raw.includes(" · ") ? raw.split(" · ") : [raw.split(" (")[0], raw.split(" (")[1]?.replace(/\)$/, "")];
+  const head = parts[0] ?? raw;
+  const tail = parts[1] ?? "";
   return (
     <text x={x} y={y} textAnchor="middle" fill={fill} fontSize={11}>
       <tspan x={x} dy={tail ? -4 : 0}>{head}</tspan>
@@ -468,24 +566,30 @@ function RadarTick({ x = 0, y = 0, payload, fill }: { x?: number; y?: number; pa
 function responseStages(rows: AnswerRow[]) {
   const live = rows.filter((row) => (row.turn ?? 1) === 1 && row.fan);
   const count = (pick: (row: AnswerRow) => boolean) => live.filter(pick).length;
-  const stages: Stage[] = [
-    { key: "searches", label: "Web searches ran", n: count((row) => (row.fan?.queries.length ?? 0) > 0) },
-    { key: "opened", label: "Opened a JSSI page", n: count((row) => (row.fan?.read ?? []).some((url) => isOwned(url))) },
-    { key: "named", label: "Named or Cited JSSI", n: count((row) => Boolean(row.named || row.judge?.jssiMentioned || row.cited)) },
-    { key: "cited", label: "Cited a JSSI URL", n: count((row) => Boolean(row.cited)) },
-    { key: "top", label: "Top or co-pick", n: count(topOrCo) },
-  ];
+  const stages: Stage[] = FAN_FLOW.map((step) => ({
+    key: step.key,
+    label: step.label,
+    n: step.key === "searches"
+      ? count((row) => (row.fan?.queries.length ?? 0) > 0)
+      : step.key === "opened"
+        ? count((row) => (row.fan?.read ?? []).some((url) => isOwned(url)))
+        : step.key === "named"
+          ? count((row) => Boolean(row.named || row.judge?.jssiMentioned || row.cited))
+          : step.key === "cited"
+            ? count((row) => Boolean(row.cited))
+            : count(topOrCo),
+  }));
   return { n: live.length, stages };
 }
 
 function questionStages(audits: QuestionAudit[]) {
   const majority = (hit: number, passes: number) => passes > 0 && hit * 2 >= passes;
   const stages: Stage[] = [
-    { key: "searches", label: "Questions asked", n: audits.length },
-    { key: "opened", label: "Found JSSI in ≥1 search", n: audits.filter((item) => item.models.some((model) => model.rows.some((row) => (row.fan?.read ?? []).some((url) => isOwned(url))))).length },
-    { key: "named", label: "Named or Cited JSSI (majority)", n: audits.filter((item) => majority(namedOrCitedCount(item), item.passes)).length },
-    { key: "cited", label: "Cited JSSI URL (majority)", n: audits.filter((item) => majority(item.cited, item.passes)).length },
-    { key: "top", label: "Top or co-pick", n: audits.filter((item) => majority(item.recommended, item.passes)).length },
+    { key: "searches", label: "Web searches", n: audits.length },
+    { key: "opened", label: "Retrieval", n: audits.filter((item) => item.models.some((model) => model.rows.some((row) => (row.fan?.read ?? []).some((url) => isOwned(url))))).length },
+    { key: "named", label: "Synthesis", n: audits.filter((item) => majority(namedOrCitedCount(item), item.passes)).length },
+    { key: "cited", label: "Citation", n: audits.filter((item) => majority(item.cited, item.passes)).length },
+    { key: "top", label: "Recommendation", n: audits.filter((item) => majority(item.recommended, item.passes)).length },
   ];
   return { n: audits.length, stages };
 }
@@ -529,36 +633,28 @@ function modelName(row: AnswerRow) {
   return row.engine ? row.engine.split("—")[0].trim() : "Model 1";
 }
 
-function chainOf(item: QuestionAudit) {
-  const id = item.promptId;
-  if (id.startsWith("k")) return "Conklin (Valuation)";
-  if (id.startsWith("c")) return "Capital (Financing)";
-  if (id.startsWith("m")) return "Traxxall / Aviator (Tracking)";
-  if (id.startsWith("p")) return "PartsHub (Parts & AOG)";
-  if (id.startsWith("h") && (item.intent === "Compare" || item.intent === "Best of")) return "HCM Compare (Select)";
-  if (id.startsWith("h")) return "HCM Trust (Safety & Transfer)";
-  if (item.intent === "Cost") return "Conklin (Valuation)";
-  if (item.intent === "AOG") return "PartsHub (Parts & AOG)";
-  return "HCM Compare (Select)";
-}
-
-function chainSpokes(audits: QuestionAudit[]) {
-  const names = ["Conklin (Valuation)", "Capital (Financing)", "HCM Compare (Select)", "HCM Trust (Safety & Transfer)", "Traxxall / Aviator (Tracking)", "PartsHub (Parts & AOG)"];
-  return spokeRows(names, audits, chainOf);
+function chainSpokes(audits: QuestionAudit[], buOf: Map<string, string> = new Map()) {
+  return spokeRows(CHAIN.map((step) => ({ id: step.id, subject: step.subject })), audits, (item) => chainIdOf(item, buOf.get(item.promptId)));
 }
 
 function stageSpokes(audits: QuestionAudit[]) {
-  const names = ["Compare & Select", "Trust & Transfer", "Pricing & Cost", "Operations & Parts"];
+  const names = [
+    { id: "select", subject: "Compare & Select" },
+    { id: "keep", subject: "Trust & Transfer" },
+    { id: "price", subject: "Pricing & Cost" },
+    { id: "operate", subject: "Operations & Parts" },
+  ];
   return spokeRows(names, audits, (item) => stageName(item.intent));
 }
 
-function spokeRows(names: string[], audits: QuestionAudit[], pick: (item: QuestionAudit) => string) {
+function spokeRows(names: { id: string; subject: string }[], audits: QuestionAudit[], pick: (item: QuestionAudit) => string) {
   const total = Math.max(audits.length, 1);
-  return names.map((subject) => {
-    const mine = audits.filter((item) => pick(item) === subject);
+  return names.map((step) => {
+    const mine = audits.filter((item) => pick(item) === step.id || pick(item) === step.subject);
     const good = mine.filter((item) => item.cited * 2 >= item.passes || item.recommended * 2 >= item.passes).length;
     return {
-      subject,
+      id: step.id,
+      subject: step.subject,
       tested: mine.length,
       coverage: Math.round((mine.length / total) * 100),
       visibility: mine.length ? Math.round((good / mine.length) * 100) : 0,
@@ -578,17 +674,18 @@ function auditsForStage(audits: QuestionAudit[], id: string) {
   return audits.filter((item) => intents.includes(item.intent));
 }
 
-function unitOf(id: string) {
-  if (id.startsWith("k")) return "Conklin";
-  if (id.startsWith("c")) return "Capital";
-  if (id.startsWith("m")) return "Traxxall / Aviator";
-  if (id.startsWith("p")) return "Parts";
-  return "HCM";
+function unitOf(item: QuestionAudit) {
+  const bu = item.bu || unitOfPrompt(item.promptId, item.question, item.moment, item.intent);
+  if (bu === "conklin") return "Conklin";
+  if (bu === "capital") return "Aviation Capital";
+  if (bu === "mts") return "Traxxall / Aviator";
+  if (bu === "parts") return "PartsHub";
+  return chainIdOf(item) === "hcm-trust" ? "HCM Trust & Transfer" : "HCM Program Selection";
 }
 
 function impactCopy(item: QuestionAudit) {
   const persona = item.persona && item.persona !== "—" ? item.persona : "buyer";
-  const unit = unitOf(item.promptId);
+  const unit = unitOf(item);
   const rival = item.models.flatMap((model) => model.rows.map((row) => row.judge?.rivalWinner)).find(Boolean);
   const hosts = item.sources.slice(0, 3).map((source) => source.host);
   const faa = item.sources.some((source) => /faa\.gov|ecfr|govinfo|faasafety/i.test(source.host));
@@ -600,17 +697,50 @@ function impactCopy(item: QuestionAudit) {
     why = `Brokers and appraisers price residual value off the OEM program unless Conklin data and perpetual engine transfer are in the sentence. ${rival ? `${rival} is the name the model kept.` : "JSSI was not the name in the sentence."} Without that citation, the Falcon or large-cabin number stays tied to the manufacturer program.`;
   } else if (item.intent === "Compare" || item.intent === "Best of") {
     why = `This is a ${unit} selection question for a ${persona}. ${rival ? `${rival} took the recommendation.` : "JSSI was not in the answer."} The model will keep the name it can quote until a dated head-to-head lives on the JSSI page in this exact wording.`;
-  } else if (item.intent === "AOG" || unit === "Parts") {
+  } else if (item.intent === "AOG" || unit === "PartsHub") {
     why = `When the aircraft is down, a ${persona} needs the loaner, the tag, and the ship time. ${hosts.length ? `The answer cited ${hosts.join(", ")} instead of PartsHub.` : "PartsHub was not in the answer."} That search is won by a page that states availability, not by a brand mention.`;
   } else if (item.intent === "Cost") {
     why = `A ${persona} is pricing the hour before they choose a program. A ${unit} cost page that states the rate, what is included, and whether the funds transfer is what gets cited next to the OEM figure.`;
   } else {
     why = `A ${persona} asked a ${item.intent.toLowerCase()} question in ${unit}. ${item.why} ${rival ? `${rival} is the name beside it. ` : ""}Put the answer on the canonical ${unit} page so the next run can cite it.`;
   }
-  const h2 = item.question.replace(/\?$/, "");
-  const opening = `${unit} answer, in the wording a ${persona} would search: JSSI is the independent option next to the manufacturer program. Say what transfers at sale, what the shop can use, and the one number or condition this question is actually asking. Keep it to the first paragraph so the model can quote it.`;
-  const proof = item.needs.length ? item.needs : ["Name the difference in one sentence.", "Link the canonical JSSI, Traxxall, Aviator, Conklin, or Parts page.", "Date the fact so the model treats it as current."];
-  return { why, h2, opening, proof };
+  const h1 = item.question.replace(/\?$/, "");
+  const h2 = `What ${unit} should say`;
+  const opening = draftOpening(unit, persona, item.question);
+  const present = new Set(item.models.flatMap((model) => model.rows.flatMap((row) => row.judge?.differentiatorsPresent ?? [])));
+  const wanted = ["independent", "tip-to-tail", "transferable", "multi-oem"];
+  const missingDiffs: string[] = wanted.filter((id) => !present.has(id)).map((id) => (
+    id === "independent" ? "Independent of the OEM, not a manufacturer program" :
+    id === "tip-to-tail" ? "Tip-to-Tail: engines, airframe, and APU on one program" :
+    id === "transferable" ? "Perpetual engine funds that transfer with the aircraft" :
+    "One program across more than one OEM"
+  ));
+  if (unit === "Conklin" && !/conklin/i.test(present.size ? [...present].join(" ") : "")) missingDiffs.unshift("The Conklin operating-cost or residual figure, named to the aircraft");
+  const queries = uniq(item.models.flatMap((model) => model.rows.filter((row) => row.fan?.gap === "retrieval" || row.fan?.gap === "memory").flatMap((row) => row.fan?.queries ?? [])));
+  const retrieval = queries.length ? queries : ["No missed search phrase was stored on this question. Use the question wording itself as the H1."];
+  const content = [
+    ...(missingDiffs.length ? missingDiffs : ["The differentiator is present in at least one answer. Put that same sentence on the page."]),
+    hosts.length ? `AI cited ${hosts.join(", ")} instead of, or ahead of, a JSSI URL.` : "No rival URL was attached. The page still has to be the sentence the model can quote.",
+  ];
+  const schema = [
+    "A 40–60 word answer in the first paragraph, in the wording of the question.",
+    item.intent === "Compare" || item.intent === "Best of" ? "An HTML comparison table: JSSI versus the OEM or peer named in the question." : "A short definition list for the condition this question asks.",
+    "FAQPage JSON-LD whose first question is this prompt, word for word.",
+    "A visible updated date so the model treats the page as current.",
+  ];
+  const faqs = [
+    item.question.endsWith("?") ? item.question : `${item.question}?`,
+    `What should ${unit} be cited for, instead of ${hosts[0] || "the page AI kept"}?`,
+    `Which proof belongs in the first paragraph: independence, Tip-to-Tail, transfer at sale, or the Conklin number?`,
+  ];
+  const proof = item.needs.length ? item.needs : missingDiffs;
+  return { why, h1, h2, opening, proof, faqs, retrieval, content, schema };
+}
+
+function draftOpening(unit: string, persona: string, question: string) {
+  const line = `${unit} is the independent answer to “${question.replace(/\?$/, "")}.” JSSI is not the manufacturer. On an engine program the funds are normally perpetual and transfer with the aircraft. Tip-to-Tail can cover engines, airframe, and APU together, and the shop does not have to be the OEM. A ${persona} should be able to quote that from the first paragraph, with the canonical page linked beside it.`;
+  const words = line.split(/\s+/);
+  return words.slice(0, 60).join(" ");
 }
 
 function slackText(report: Report) {
@@ -628,10 +758,38 @@ function memoText(report: Report) {
   return [`${report.runName}`, report.narrative, "", "Coverage", spokes, "", `Cited ${report.cited} of ${report.n}. Flagged ${report.flagged}.`].join("\n");
 }
 
+export function actionBrief(report: Report, ranked: QuestionAudit[]) {
+  return ranked.slice(0, 8).map((item, index) => {
+    const copy = impactCopy(item);
+    return [
+      `## Priority ${index + 1}. ${copy.h1}`,
+      `Unit: ${unitOf(item)} · Weight ${item.weight}× · ${item.intent}`,
+      `Target: ${item.proposedUrl || item.targetTitle || "Canonical hub"}`,
+      "",
+      copy.why,
+      "",
+      "### Search retrieval gap",
+      ...copy.retrieval.map((line) => `- ${line}`),
+      "",
+      "### Content and proof gap",
+      ...copy.content.map((line) => `- ${line}`),
+      "",
+      "### Schema and structure gap",
+      ...copy.schema.map((line) => `- ${line}`),
+      "",
+      "### Opening",
+      copy.opening,
+      "",
+      "### FAQ",
+      ...copy.faqs.map((line) => `- ${line}`),
+    ].join("\n");
+  }).join("\n\n") || `${report.runName}: nothing in this run needs a commercial page.`;
+}
+
 function ticketText(report: Report) {
   return report.audits.filter((item) => item.severity > 0 && item.status !== "regulatory").slice(0, 6).map((item) => {
     const copy = impactCopy(item);
-    return [`## ${copy.h2}`, `Target: ${item.proposedUrl || item.targetTitle}`, "", copy.opening, "", ...copy.proof.map((line) => `- ${line}`)].join("\n");
+    return [`## ${copy.h1}`, `Target: ${item.proposedUrl || item.targetTitle}`, "", copy.opening, "", "### FAQ", ...copy.faqs.map((line) => `- ${line}`)].join("\n");
   }).join("\n\n");
 }
 
@@ -644,13 +802,17 @@ function domainWord(kind: string) {
   return "Other";
 }
 
+const LEGEND = [
+  { label: "Owned", color: "#10b981", note: "Goal: grow this share. Direct links to jetsupport.com / sister sites." },
+  { label: "OEM / Competitor", color: "#ef4444", note: "Direct and manufacturer rivals taking citation slots — counter-position on comparison hubs." },
+  { label: "Trade Press", color: "#38bdf8", note: "Aviation publications AI trusts — pitch commentary and data for third-party authority." },
+  { label: "Broker / Valuation", color: "#f59e0b", note: "Appraisal and sales guides — align with Conklin and transferability proof." },
+  { label: "FAA / Regulatory", color: "#6366f1", note: "Official FAA / eCFR authorities — cannot outrank; co-cite beside them with compliance guides." },
+  { label: "Other", color: "#64748b", note: "General reference / unclassified hosts." },
+];
+
 function sliceColor(label: string) {
-  if (label === "Owned") return "#162852";
-  if (label === "OEM / Competitor") return "#b4322b";
-  if (label === "Trade Press") return "#4e84b5";
-  if (label === "Broker / Valuation") return "#b7791f";
-  if (label === "FAA / Regulatory") return "#2e7d5b";
-  return "#94a3b8";
+  return LEGEND.find((item) => item.label === label)?.color ?? "#64748b";
 }
 
 function extractRules(urls: string[], audits: QuestionAudit[]) {
@@ -664,6 +826,33 @@ function extractRules(urls: string[], audits: QuestionAudit[]) {
     { re: /120-78/i, label: "AC 120-78B" },
   ];
   return rules.filter((rule) => rule.re.test(blob)).map((rule) => rule.label);
+}
+
+function citeRows(report: Report) {
+  const seen = new Set<string>();
+  const rows: { url: string; host: string; question: string; label: string; role: string }[] = [];
+  for (const item of report.audits) {
+    for (const model of item.models) {
+      for (const row of model.rows) {
+        const urls = [...(row.sources ?? []), ...(row.fan?.cites ?? []).map((cite) => cite.url)];
+        for (const raw of urls) {
+          const url = cleanUrl(raw);
+          if (!url) continue;
+          let host = url;
+          try {
+            host = new URL(url).hostname.replace(/^www\./, "");
+          } catch {
+            /* keep raw */
+          }
+          const key = `${item.promptId}|${url}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          rows.push({ url, host, question: item.question, label: domainWord(sourceKind(url)), role: roleFor(report, url) });
+        }
+      }
+    }
+  }
+  return rows;
 }
 
 function roleFor(report: Report, url: string) {

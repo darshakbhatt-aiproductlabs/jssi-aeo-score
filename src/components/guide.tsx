@@ -234,16 +234,14 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     ],
   },
   actions: {
-    title: "What to do next",
+    title: "What to fix next",
     body: [
-      "Source rank. The order of hosts the model attached on that question. Rank 1 is the first host it kept. It is not a backlink and not a Google rank.",
-      "Not a source. jetsupport.com was not attached on that question.",
-      "Ahead. Hosts attached before yours, or instead of yours. The bar height is how many. The line names the exact URL, not only the host.",
-      "Update existing page. The question matched a URL already on the jetsupport, Traxxall, or Conklin sitemap. Create new page means nothing close was found.",
-      "Compare with the page that won. A live read of that URL and yours: words, a direct answer in the first 100 words, a table, a list, an FAQ, a date, schema, Tip-to-Tail, and transfer in the opening.",
-      "llms.txt is one check for the site, not a step on every question.",
-      "Weight. How much this miss should matter. 4× is a buyer choosing. 1× is a lookup.",
-      "Q1. The first question in Detail, not a score.",
+      "Fixes are ordered by buyer weight times how far the question is from a citation. A 4× compare outranks a 1× lookup.",
+      "Why it matters names the buyer, the business unit, and the page AI cited instead.",
+      "Search retrieval gap lists the exact queries the model ran and did not find you on.",
+      "Content and proof gap is the missing differentiator: independent, Tip-to-Tail, perpetual transfer, or the Conklin figure.",
+      "Schema and structure gap is the 40–60 word opening, a comparison table, FAQPage JSON-LD, and a visible date.",
+      "Copy Action Brief downloads that outline as Markdown for the person who will publish the page. PNG saves this panel.",
     ],
   },
   peersat: {
@@ -257,11 +255,13 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   domains: {
     title: "Domain analysis",
     body: [
-      "Owned. jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com. The host you see is the one that was cited.",
-      "Rival. A peer site: a manufacturer, a tracker, a lender, or another program. They took a source slot a buyer will trust.",
-      "Trade. A magazine, such as AIN, Aviation Week, Flying, or BJT.",
-      "Other. Everything else: a manual, a marketplace, a forum, a copied PDF.",
-      "Most-cited host. The site attached on the most answers in this run. If it is not yours, that host is doing the job your page should do.",
+      "Owned. jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com. Emerald. Grow this share.",
+      "OEM / Competitor. A manufacturer or peer site. Coral. Counter it on a comparison hub. Do not call it Other.",
+      "Trade Press. AIN, Aviation Week, Flying, AviationPros, and the other magazines. Sky blue. Pitch them; do not try to replace them.",
+      "Broker / Valuation. Appraisal and sales guides. Amber. Align the page with Conklin and transfer at sale.",
+      "FAA / Regulatory. faa.gov, ecfr.gov, govinfo.gov, faasafety.gov. Indigo. Never file these as Other or as a competitor. Do not try to outrank them. Co-cite with a compliance guide.",
+      "Other. A host that is none of the above. Slate.",
+      "Click a color or a host to see the URL, the question, and whether the link was a JSSI claim, a rival claim, or background.",
     ],
   },
   owned: {
@@ -308,7 +308,9 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
   fanout: {
     title: "Retrieved or cited",
     body: [
-      "Cited. An owned domain was one of the links inside the answer: jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com.",
+      "The funnel reads top to bottom: Web searches, Retrieval, Synthesis, Citation, Recommendation. Citation is a subset of Synthesis. A step never prints a percent over 100.",
+      "Click a bar, Never found, Opened and dropped, Named without a link, or a missed-search chip to see the model, the queries, the pages opened, and the pages cited.",
+      "The business-unit chips under the funnel follow the buyer chain: Conklin, Aviation Capital, HCM selection, HCM trust, Traxxall, PartsHub. A custom question whose id starts with c- is not Capital unless the sentence is about a loan.",
       "Read, not cited. The model opened an owned page and then left it out. The page was found. The writing did not earn the sentence. Put the direct answer in the first paragraph.",
       "Never found. An owned page was not in the pages it read. The searches it actually ran are listed under the question. Those are the wordings a page has to rank for.",
       "Named from memory. JSSI is in the answer, no owned page was opened, and no link was attached. The model is remembering, not citing.",
@@ -326,7 +328,7 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
       "Owned. A URL on jetsupport.com, jssi.com, traxxall.com, aviatormx.com, or conklindd.com.",
       "Rival. An OEM, a tracker, a lender, or another peer site.",
       "Trade. A magazine or news site.",
-      "Other. A manual, a marketplace, a forum, or a PDF host.",
+      "Other. A manual, a marketplace, a forum, or a PDF host. FAA and eCFR hosts are FAA / Regulatory, not Other and not a rival.",
       "JSSI claim, Rival claim, Background. Where that URL sat in the answer. Claim means it was attached to that sentence. Background was listed without anchoring a brand.",
       "Navy is your site, or the tallest host if yours is missing. Blue is the one other host to notice. Gray is the rest.",
     ],
