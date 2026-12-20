@@ -69,9 +69,10 @@ export function sourceLabel(url: string): SourceLabel {
   return "Other";
 }
 
-export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Broker" | "Other" {
+export function sourceKind(url: string): "Owned" | "Rival" | "Trade" | "Broker" | "Regulatory" | "Other" {
   const label = sourceLabel(url);
   if (label === "Owned") return "Owned";
+  if (label === "FAA / Regulatory") return "Regulatory";
   if (label === "Trade Press") return "Trade";
   if (label === "OEM / Competitor") return "Rival";
   if (label === "Broker / Valuation") return "Broker";

@@ -13,6 +13,7 @@ import { stabilityOf } from "@/lib/fan";
 import { isRegulatoryUrl } from "@/lib/judge";
 import { isOwned } from "@/lib/owned";
 import { chartPalette } from "@/lib/chart-theme";
+import { BuyerModule, CitationsMap, FanExplorer, Handoff, ImpactCard, ProjectionBar, isManualName, mentionLine } from "@/components/report-drill";
 import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 import type { Verdict } from "@/lib/intelligence";
 
@@ -94,10 +95,10 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
       )}
       <ScoreSection report={report} mode={mode} />
       <FanSection report={report} run={run} mode={mode} />
-      <JobsSection report={report} mode={mode} />
+      <JobsSection report={report} run={run} mode={mode} />
       <QuestionSection report={report} run={run} mode={mode} onCsv={downloadAudit} />
       <FixSection report={report} mode={mode} onOpenDetailed={onOpenDetailed} />
-      <MarketSection report={report} mode={mode} copied={copied} onCopy={() => void copyBrief()} />
+      <MarketSection report={report} mode={mode} />
     </div>
   );
 }
@@ -160,50 +161,11 @@ function ScoreSection({ report, mode }: { report: Report; mode: "executive" | "d
 }
 
 function FanSection({ report, run, mode }: { report: Report; run: Analysis; mode: "executive" | "detailed" }) {
-  const fan = report.fan;
-  const recorded = fan?.recorded ?? 0;
-  const [unit, setUnit] = useState<"responses" | "questions">(recorded > 0 ? "responses" : "questions");
-  const responses = responseFunnel(run.rows ?? []);
-  const questions = questionFunnel(report.audits);
-  const view = unit === "responses" && responses.n > 0 ? responses : questions;
-  const missedQueries = topQueries(fan?.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries) ?? []);
+  const recorded = report.fan?.recorded ?? 0;
   return (
-    <ReportPanel title="AI search fan-out" subtitle="From the search the model ran, to the page it opened, to the sentence it kept." topic="fanout" slug="fanout" report={report}>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" className={unit === "responses" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"} onClick={() => setUnit("responses")} disabled={recorded === 0}>By Responses{responses.n ? ` (${responses.n} answers)` : ""}</button>
-        <button type="button" className={unit === "questions" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"} onClick={() => setUnit("questions")}>By Questions ({questions.n})</button>
-      </div>
-      {unit === "responses" && recorded === 0 ? (
-        <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm text-muted">Web search fan-out telemetry was not captured on this legacy run. Switch to By Questions for the scorecard view.</p>
-      ) : (
-        <>
-          <FunnelDiagram stages={view.stages} total={view.n} />
-          {fan && recorded > 0 && (
-            <div className="mt-3 grid gap-3 md:grid-cols-3">
-              <Bucket title="Never found" note="Retrieval gap. The model searched and never opened a JSSI page." n={fan.retrieval} total={recorded} tone="rose" />
-              <Bucket title="Opened and dropped" note="Synthesis gap. A JSSI URL was opened and then left out of the answer." n={fan.synthesis} total={recorded} tone="amber" />
-              <Bucket title="Named without a link" note="Memory. JSSI was named and no JSSI website was cited." n={fan.memory} total={recorded} tone="sky" />
-            </div>
-          )}
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div>
-              <p className="text-xs font-semibold tracking-wide text-faint">HIGHEST-IMPACT MISSED SEARCHES</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {missedQueries.slice(0, mode === "detailed" ? 8 : 4).map((item) => <QueryChip key={item.query} query={item.query} n={item.n} />)}
-                {missedQueries.length === 0 && <p className="text-sm text-muted">No retrieval-gap query in this run.</p>}
-              </div>
-            </div>
-            <div>
-              <p className="text-xs font-semibold tracking-wide text-faint">COMPETING PAGES</p>
-              <div className="mt-2 space-y-2">
-                {(fan?.hitlist ?? []).slice(0, mode === "detailed" ? 8 : 3).map((item) => <SiteCard key={item.url} url={item.url} kind={item.kind} n={item.n} />)}
-                {(fan?.hitlist.length ?? 0) === 0 && <p className="text-sm text-muted">No third-party URL took the citation.</p>}
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-      {mode === "detailed" && recorded > 0 && fan && <FanDetail run={run} fan={fan} />}
+    <ReportPanel title="AI search fan-out" subtitle="From the search the model ran, to the page it opened, to the sentence it kept. Click a bar, a leak, or a search to see the answers." topic="fanout" slug="fanout" report={report}>
+      <FanExplorer report={report} run={run} mode={mode} />
+      {mode === "detailed" && recorded > 0 && report.fan && <FanDetail run={run} />}
     </ReportPanel>
   );
 }
@@ -231,7 +193,7 @@ function OpenedUrls({ urls }: { urls: string[] }) {
   );
 }
 
-function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
+function FanDetail({ run }: { run: Analysis }) {
   const rows = (run.rows ?? []).filter((row) => (row.turn ?? 1) === 1 && row.fan);
   const byQuestion = new Map<string, typeof rows>();
   for (const row of rows) {
@@ -267,68 +229,14 @@ function FanDetail({ run, fan }: { run: Analysis; fan: Report["fan"] }) {
           </table>
         </div>
       </div>
-      <div>
-        <p className="text-sm font-semibold text-navy">Search terms still uncaptured</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {topQueries(fan.questions.filter((item) => item.gap === "retrieval").flatMap((item) => item.queries)).map((item) => <QueryChip key={item.query} query={item.query} n={item.n} />)}
-        </div>
-      </div>
-      <div>
-        <p className="text-sm font-semibold text-navy">Competing page hit list</p>
-        <div className="mt-2 grid gap-2 md:grid-cols-2">
-          {fan.hitlist.map((item) => <SiteCard key={item.url} url={item.url} kind={item.kind} n={item.n} />)}
-        </div>
-      </div>
     </div>
   );
 }
 
-function JobsSection({ report, mode }: { report: Report; mode: "executive" | "detailed" }) {
-  const splits = report.secondRead.filter((row) => !row.same).length;
-  const agreed = report.secondRead.length - splits;
-  const alerts = report.intel.claims.filter((claim) => claim.verdict === "wrong" || claim.verdict === "wrong-argument").length;
-  const total = report.secondRead.length;
+function JobsSection({ report, run, mode }: { report: Report; run: Analysis; mode: "executive" | "detailed" }) {
   return (
-    <ReportPanel title="Buyer jobs, model splits, and truth card" subtitle="A compare is not a cost lookup. A split is not a settled finding." topic="reading" slug="jobs" report={report}>
-      <div className="grid gap-2 md:grid-cols-4">
-        {report.intel.jobs.map((job, index) => (
-          <article key={job.id} className={`relative rounded-xl border border-line p-3 ${job.result === "empty" ? "opacity-60" : "bg-paper"}`}>
-            {index < report.intel.jobs.length - 1 && <span className="absolute top-6 -right-2 hidden text-faint md:block" aria-hidden>→</span>}
-            <p className="text-[11px] font-semibold tracking-wide text-faint">Stage {index + 1}</p>
-            <div className="mt-1 flex items-start justify-between gap-2">
-              <h3 className="font-serif text-lg leading-tight text-navy">{stageTitle(job.label)}</h3>
-              <JobBadge result={job.result} />
-            </div>
-            <p className="mt-2 text-sm text-muted">{job.result === "empty" ? "Not asked in this run." : job.why}</p>
-          </article>
-        ))}
-      </div>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-line bg-paper p-3">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <p className="font-semibold text-navy">Model 1 vs Model 2</p>
-            <p className="text-muted">{total ? `${agreed} agreed · ${splits} split` : "One model ran"}</p>
-          </div>
-          <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-chip">
-            {total > 0 ? (
-              <>
-                <div className="h-full bg-[#34d399]" style={{ width: `${(agreed / total) * 100}%` }} title="Agreed" />
-                <div className="h-full bg-[#fbbf24]" style={{ width: `${(splits / total) * 100}%` }} title="Split" />
-              </>
-            ) : (
-              <div className="h-full w-full bg-chip" />
-            )}
-          </div>
-          <p className="mt-2 text-xs text-muted"><span className="text-[#34d399]">●</span> Agreed <span className="ml-2 text-[#fbbf24]">●</span> Split</p>
-        </div>
-        <div className="flex items-center justify-between rounded-xl border border-line bg-paper p-3">
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-faint">TRUTH CARD</p>
-            <p className="mt-1 text-sm text-muted">{alerts ? "A claim contradicted the truth card or the buyer." : "No false claim in this run."}</p>
-          </div>
-          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${alerts ? "bg-[#fbeceb] text-danger" : "bg-[#e7f4ee] text-success"}`}>{alerts ? `${alerts} Alert${alerts === 1 ? "" : "s"}` : "Clean"}</span>
-        </div>
-      </div>
+    <ReportPanel title="Buyer jobs, model splits, and truth card" subtitle="Coverage shows what this run tested. Visibility shows where JSSI was cited or recommended." topic="reading" slug="jobs" report={report}>
+      <BuyerModule report={report} run={run} />
       {mode === "detailed" && (
         <div className="mt-4 space-y-4">
           {report.secondRead.length > 0 && (
@@ -381,21 +289,12 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
     .sort((a, b) => b.weight * b.severity - a.weight * a.severity || b.weight - a.weight);
   return (
     <section>
-      <h2 className="font-serif text-2xl text-navy">What to fix next</h2>
+      <h2 id="fixes" className="font-serif text-2xl text-navy">What to fix next</h2>
+      <div className="mt-3"><ProjectionBar report={report} ranked={ranked} /></div>
       {mode === "executive" ? (
         <div className="mt-3 space-y-3">
           {ranked.slice(0, 3).map((item, index) => (
-            <article key={item.promptId} className="border border-line bg-card p-4">
-              <p className="text-xs font-semibold tracking-wide text-faint">Priority {index + 1}</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <FlagBadge status={item.status} />
-                <span className="text-xs text-faint">{item.intent} · {item.weight}×</span>
-              </div>
-              <h3 className="mt-2 font-serif text-xl text-navy">{item.question}</h3>
-              <p className="mt-2 text-sm"><span className="font-semibold text-navy">Action. </span>{item.needs[0] || "Put the answer on the page below."}</p>
-              <p className="mt-1 text-sm"><span className="font-semibold text-navy">Why it matters. </span>{item.why}</p>
-              <p className="mt-1 break-all text-sm"><span className="font-semibold text-navy">Target. </span>{item.proposedUrl || item.targetTitle || "Canonical hub for this unit"}</p>
-            </article>
+            <ImpactCard key={item.promptId} item={item} index={index} report={report} />
           ))}
           {ranked.length === 0 && <p className="text-sm text-muted">Nothing in this run needs a commercial page.</p>}
           {ranked.length > 3 && onOpenDetailed && (
@@ -406,6 +305,11 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
         </div>
       ) : (
         <>
+          <div className="mt-3 space-y-3">
+            {ranked.slice(0, 3).map((item, index) => (
+              <ImpactCard key={item.promptId} item={item} index={index} report={report} />
+            ))}
+          </div>
           <SiteReadiness />
           <ActionQueues report={report} />
         </>
@@ -414,115 +318,47 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
   );
 }
 
-function MarketSection({ report, mode, copied, onCopy }: { report: Report; mode: "executive" | "detailed"; copied: boolean; onCopy: () => void }) {
-  const rivals = report.standings.filter((row) => !row.you).slice(0, 4);
-  const domains = report.domains.slice(0, 4);
-  if (mode === "executive") {
-    return (
-      <ReportPanel title="Competitors, citations, and the brief" subtitle="The names and the pages the answers kept. The brief matches the action queues." topic="brief" slug="brief" report={report}>
-        <div className="grid gap-3 md:grid-cols-2">
-          <article className="border border-line bg-card p-4">
-            <h3 className="font-serif text-xl text-navy">Top competitors mentioned</h3>
-            <ul className="mt-3 space-y-2 text-sm">
-              {rivals.length === 0 && <li className="text-muted">No other name took a seat.</li>}
-              {rivals.map((row) => (
-                <li key={row.name} className="flex justify-between gap-3 border-t border-line py-2">
-                  <span>{row.name}</span>
-                  <span className="text-muted">{row.firstPicks} top pick{row.firstPicks === 1 ? "" : "s"}</span>
-                </li>
-              ))}
-            </ul>
-          </article>
-          <article className="border border-line bg-card p-4">
-            <h3 className="font-serif text-xl text-navy">Top sources cited</h3>
-            <ul className="mt-3 space-y-2 text-sm">
-              {domains.length === 0 && <li className="text-muted">No URL was attached.</li>}
-              {domains.map((row) => (
-                <li key={row.host} className="flex justify-between gap-3 border-t border-line py-2">
-                  <span>{row.host}</span>
-                  <span className="text-muted">{domainWord(row.kind)} · {row.count}</span>
-                </li>
-              ))}
-            </ul>
-          </article>
-        </div>
-        <button type="button" className="mt-3 border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={onCopy}>{copied ? "Copied" : "Copy brief"}</button>
-        <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-relaxed">{report.brief}</pre>
-      </ReportPanel>
-    );
-  }
+function MarketSection({ report, mode }: { report: Report; mode: "executive" | "detailed" }) {
+  const rivals = [...report.standings.filter((row) => !row.you)].sort((a, b) => Number(isManualName(a.name)) - Number(isManualName(b.name)));
+  const shown = mode === "executive" ? rivals.slice(0, 6) : rivals;
   return (
-    <section className="space-y-4">
-      <h2 className="font-serif text-2xl text-navy">Competitors, citations and claims</h2>
-      <div className="border border-line bg-card p-4">
-        <h3 className="font-serif text-xl text-navy">Competitor leaderboard</h3>
-        <table className="mt-3 w-full text-left text-sm">
-          <thead className="text-xs text-faint">
-            <tr><th className="py-2 font-semibold">Name</th><th className="py-2 font-semibold">Top pick</th><th className="py-2 font-semibold">Mentioned</th></tr>
-          </thead>
-          <tbody>
-            {report.standings.map((row) => (
-              <tr key={row.name} className="border-t border-line">
-                <td className="py-2">{row.you ? "JSSI" : row.name}</td>
-                <td className="py-2">{row.firstPicks}</td>
-                <td className="py-2">{row.firstPicks + row.shortlisted}</td>
-              </tr>
+    <ReportPanel title="Competitors, citations, and the handoff" subtitle="Vendors first. Manual status-quo options are tagged, not treated as a manufacturer." topic="brief" slug="brief" report={report}>
+      <div className="grid gap-3 md:grid-cols-2">
+        <article className="rounded-xl border border-line bg-card p-4">
+          <h3 className="font-serif text-xl text-navy">Top competitors mentioned</h3>
+          <ul className="mt-3 space-y-2 text-sm">
+            {shown.length === 0 && <li className="text-muted">No other name took a seat.</li>}
+            {shown.map((row) => (
+              <li key={row.name} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2">
+                <span>{row.name}{isManualName(row.name) && <span className="ml-2 rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted">Manual / Status Quo</span>}</span>
+                <span className="text-muted">{mentionLine(row)}</span>
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+        </article>
+        <CitationsMap report={report} />
       </div>
-      <div className="border border-line bg-card p-4">
-        <h3 className="font-serif text-xl text-navy">Cited domains</h3>
-        <ul className="mt-3 space-y-2 text-sm">
-          {report.domains.length === 0 && <li className="text-muted">No URLs were attached.</li>}
-          {report.domains.map((row) => (
-            <li key={row.host} className="flex flex-wrap justify-between gap-2 border-t border-line py-2">
-              <span>{row.host}</span>
-              <span className="text-muted">{domainWord(row.kind)} · {row.count}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="border border-line bg-card p-4">
-        <h3 className="font-serif text-xl text-navy">Owned URLs attached</h3>
-        <ul className="mt-3 space-y-2 text-sm">
-          {report.ownedUrls.length === 0 && <li className="text-muted">No JSSI website was linked.</li>}
-          {report.ownedUrls.map((row) => (
-            <li key={`${row.url}-${row.question}`} className="border-t border-line py-2">
-              <p className="break-all text-link">{row.url}</p>
-              <p className="text-muted">{row.question}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="border border-line bg-card p-4">
-        <h3 className="font-serif text-xl text-navy">Truth card and claim checks</h3>
-        <ul className="mt-3 space-y-3 text-sm">
-          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive" && claim.verdict !== "shared").map((claim, index) => (
-            <li key={`${claim.question}-${index}`} className="border-t border-line pt-3">
-              <p className="text-xs font-semibold text-faint">{verdictWord(claim.verdict)}</p>
-              <p className="mt-1 font-medium text-navy">{claim.question}</p>
-              <p className="mt-1 text-muted">{claim.note}</p>
-            </li>
-          ))}
-          {report.intel.claims.filter((claim) => claim.verdict !== "exclusive" && claim.verdict !== "shared").length === 0 && (
-            <li className="text-muted">No fact errors or missing claims in this run.</li>
-          )}
-        </ul>
-      </div>
-      <div className="border border-line bg-card p-4">
-        <h3 className="font-serif text-xl text-navy">Buyer decision stages</h3>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {report.intel.jobs.filter((job) => job.result !== "empty").map((job) => (
-            <article key={job.id} className="border border-line p-3">
-              <h3 className="font-serif text-xl">{job.label}</h3>
-              <p className="mt-1 text-sm text-muted">{job.buyer}</p>
-              <p className="mt-2 text-sm">{job.why}</p>
-            </article>
-          ))}
+      {mode === "detailed" && (
+        <div className="mt-4 rounded-xl border border-line bg-card p-4">
+          <h3 className="font-serif text-xl text-navy">Competitor leaderboard</h3>
+          <table className="mt-3 w-full text-left text-sm">
+            <thead className="text-xs text-faint">
+              <tr><th className="py-2 font-semibold">Name</th><th className="py-2 font-semibold">Top pick</th><th className="py-2 font-semibold">Mentions</th></tr>
+            </thead>
+            <tbody>
+              {report.standings.map((row) => (
+                <tr key={row.name} className="border-t border-line">
+                  <td className="py-2">{row.you ? "JSSI" : row.name}{!row.you && isManualName(row.name) ? " · Manual / Status Quo" : ""}</td>
+                  <td className="py-2">{row.firstPicks}</td>
+                  <td className="py-2">{row.firstPicks + row.shortlisted}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
-    </section>
+      )}
+      <div className="mt-4"><Handoff report={report} /></div>
+    </ReportPanel>
   );
 }
 
@@ -618,10 +454,14 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
               const violations = [...new Set(item.models.flatMap((model) => model.rows.flatMap((row) => row.judge?.truthCardViolations ?? [])))];
               return (
                 <Fragment key={item.promptId}>
-                  <tr className="border-t border-line align-top">
+                  <tr id={`audit-${item.promptId}`} className="border-t border-line align-top">
                     <td className="px-3 py-3">
                       <p className="font-medium text-navy">{item.question}</p>
                       <p className="mt-1 text-xs text-muted">{item.intent} · {item.persona} · {item.weight}×{item.asr ? " · spoken wording" : ""}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {gapPill(item) && <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-navy">{gapPill(item)}</span>}
+                        {item.severity > 0 && <a href={`#fix-${item.promptId}`} className="text-sm font-semibold text-link">View fix →</a>}
+                      </div>
                       <button
                         className="mt-2 text-sm font-semibold text-link"
                         onClick={() => {
@@ -740,6 +580,18 @@ function polarityWord(value: string) {
   if (value === "caveated") return "Named with a caveat";
   if (value === "excluded") return "Left out";
   return value;
+}
+
+function gapPill(item: QuestionAudit) {
+  const rows = item.models.flatMap((model) => model.rows);
+  const gaps = rows.map((row) => row.fan?.gap);
+  const cited = rows.some((row) => row.cited || row.fan?.form === "inline");
+  const named = rows.some((row) => row.named || row.judge?.jssiMentioned);
+  if (item.status === "dropped" || gaps.includes("synthesis")) return "Read & dropped";
+  if (cited) return "Cited inline";
+  if (gaps.includes("retrieval") || item.status === "missed") return named ? "Named unlinked" : "Retrieval miss";
+  if (named) return "Named unlinked";
+  return null;
 }
 
 function FlagBadge({ status }: { status: FlagId }) {
@@ -977,8 +829,8 @@ function responseFunnel(rows: AnswerRow[]) {
     stages: [
       { label: "Web searches ran", n: count((row) => (row.fan?.queries.length ?? 0) > 0) },
       { label: "Opened a JSSI page", n: count(openedOwned) },
-      { label: "Named JSSI", n: count(namedPass) },
-      { label: "Cited a JSSI URL", n: count(citedOwned) },
+      { label: "Named or Cited JSSI", n: count((row) => namedPass(row) || Boolean(row.cited)) },
+      { label: "Cited a JSSI URL", n: count((row) => Boolean(row.cited)) },
       { label: "Top or co-pick", n: count(topOrCo) },
     ],
   };
@@ -991,7 +843,7 @@ function questionFunnel(audits: QuestionAudit[]) {
     stages: [
       { label: "Questions asked", n: audits.length },
       { label: "Found JSSI in ≥1 search", n: audits.filter((item) => item.models.some((model) => model.rows.some((row) => (row.turn ?? 1) === 1 && openedOwned(row)))).length },
-      { label: "Named JSSI (majority)", n: audits.filter((item) => majority(item.named, item.passes)).length },
+      { label: "Named or Cited JSSI (majority)", n: audits.filter((item) => majority(namedOrCited(item), item.passes)).length },
       { label: "Cited JSSI URL (majority)", n: audits.filter((item) => majority(item.cited, item.passes)).length },
       { label: "Top or co-pick", n: audits.filter((item) => majority(item.recommended, item.passes)).length },
     ],
@@ -1004,6 +856,12 @@ function openedOwned(row: AnswerRow) {
 
 function citedOwned(row: AnswerRow) {
   return Boolean(row.cited) || (row.fan?.cites ?? []).some((cite) => isOwned(cite.url));
+}
+
+function namedOrCited(item: QuestionAudit) {
+  const rows = item.models.flatMap((model) => model.rows.filter((row) => (row.turn ?? 1) === 1));
+  if (!rows.length) return item.named || item.cited ? item.passes : 0;
+  return rows.filter((row) => namedPass(row) || Boolean(row.cited)).length;
 }
 
 function namedPass(row: AnswerRow) {
@@ -1079,7 +937,7 @@ function chartDomains(audits: QuestionAudit[]) {
   for (const audit of audits) {
     const seen = new Set<string>();
     for (const source of audit.sources) {
-      if (seen.has(source.host) || isRegulatoryUrl(source.url)) continue;
+      if (seen.has(source.host)) continue;
       seen.add(source.host);
       map.set(source.host, (map.get(source.host) ?? 0) + 1);
     }
@@ -1089,10 +947,11 @@ function chartDomains(audits: QuestionAudit[]) {
 
 function domainWord(kind: string) {
   if (kind === "Owned") return "Owned";
-  if (kind === "Rival") return "Competitor";
-  if (kind === "Trade") return "Trade press";
-  if (kind === "Broker") return "Broker / valuation";
-  return kind;
+  if (kind === "Rival") return "OEM / Competitor";
+  if (kind === "Trade") return "Trade Press";
+  if (kind === "Broker") return "Broker / Valuation";
+  if (kind === "Regulatory") return "FAA / Regulatory";
+  return kind === "Other" ? "Other" : kind;
 }
 
 function verdictWord(verdict: Verdict) {
