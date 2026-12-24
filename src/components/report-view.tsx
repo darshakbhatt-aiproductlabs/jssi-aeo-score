@@ -15,6 +15,7 @@ import { isOwned } from "@/lib/owned";
 import { chartPalette, chartTip } from "@/lib/chart-theme";
 import { BuyerModule, CitationsMap, FanExplorer, Handoff, ImpactCard, ProjectionBar, actionBrief, isManualName, mentionLine } from "@/components/report-drill";
 import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import type { Verdict } from "@/lib/intelligence";
 
 export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis; unit: string; mode: "executive" | "detailed"; onOpenDetailed?: () => void }) {
@@ -440,9 +441,9 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
   ];
   return (
     <div className="mt-3">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="glass-well mb-3">
         {pills.map((pill) => (
-          <button key={pill.id} type="button" onClick={() => setStatus(pill.id)} className={status === pill.id ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"}>
+          <button key={pill.id} type="button" onClick={() => setStatus(pill.id)} className={cn("glass-pill px-3 py-1 text-xs font-semibold", status === pill.id && "glass-thumb")}>
             {pill.label}
           </button>
         ))}
@@ -462,7 +463,7 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
             <option value="cited">Cited</option>
           </select>
           <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={splitsOnly} onChange={(e) => setSplitsOnly(e.target.checked)} /> Splits only</label>
-          <button type="button" className="border border-navy px-3 py-2 text-sm font-semibold text-navy" onClick={onCsv}>Download audit CSV</button>
+          <button type="button" className="glass-pill px-3 py-2 text-sm font-semibold text-navy" onClick={onCsv}>Download audit CSV</button>
           <span className="text-sm text-muted">Showing {shown.length} of {audits.length}</span>
         </div>
       )}

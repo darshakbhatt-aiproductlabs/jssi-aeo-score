@@ -2,32 +2,32 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #eef3f9;
-  --color-rail: rgba(255, 255, 255, 0.55);
-  --color-ink: #0f172a;
+  --color-paper: #f6f8fb;
+  --color-rail: rgba(255, 255, 255, 0.62);
+  --color-ink: #0b0b0c;
   --color-navy: #162852;
   --color-brand: #162852;
-  --color-muted: #64748b;
-  --color-faint: #64748b;
-  --color-line: rgba(15, 23, 42, 0.1);
-  --color-card: rgba(255, 255, 255, 0.68);
+  --color-muted: #66666e;
+  --color-faint: #6e6e75;
+  --color-line: rgba(15, 23, 42, 0.08);
+  --color-card: rgba(255, 255, 255, 0.72);
   --color-pine: #162852;
   --color-pine-ink: #ffffff;
   --color-pine-soft: rgba(232, 238, 248, 0.72);
   --color-chip: rgba(255, 255, 255, 0.46);
   --color-brass: #b7791f;
   --color-danger: #b4322b;
-  --color-link: #3b6f9a;
+  --color-link: #1b5bcc;
   --color-cta: #f8971d;
-  --color-success: #2e7d5b;
+  --color-success: #007044;
   --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 14px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
-  --radius-3xl: 24px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
   --tone-success-bg: rgba(16, 185, 129, 0.15);
   --tone-success-fg: #047857;
   --tone-success-border: rgba(16, 185, 129, 0.3);
@@ -38,43 +38,71 @@
   --tone-danger-fg: #b4322b;
   --tone-danger-border: rgba(239, 68, 68, 0.3);
   --tone-sky-bg: rgba(14, 165, 233, 0.14);
-  --tone-sky-fg: #3b6f9a;
+  --tone-sky-fg: #1b5bcc;
   --tone-sky-border: rgba(14, 165, 233, 0.32);
 }
 
 html[data-theme="dark"],
 html.dark {
   color-scheme: dark;
-  --color-paper: #060a14;
-  --color-rail: rgba(15, 23, 42, 0.58);
-  --color-card: rgba(15, 23, 42, 0.58);
+  --color-paper: #08090a;
+  --color-rail: rgba(16, 18, 24, 0.62);
+  --color-card: rgba(16, 18, 24, 0.55);
   --color-chip: rgba(255, 255, 255, 0.06);
-  --color-line: rgba(255, 255, 255, 0.12);
-  --color-ink: #e2e8f0;
-  --color-navy: #f8fafc;
-  --color-muted: #94a3b8;
-  --color-faint: #7c8da6;
-  --color-pine-soft: rgba(23, 37, 66, 0.72);
-  --color-brass: #fbbf24;
-  --color-danger: #f87171;
-  --color-link: #38bdf8;
-  --color-success: #34d399;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-ink: #f4f4f5;
+  --color-navy: #f4f4f5;
+  --color-muted: #8e8f98;
+  --color-faint: #7c7d85;
+  --color-pine-soft: rgba(22, 24, 30, 0.72);
+  --color-brass: #f2c27b;
+  --color-danger: #f58aa6;
+  --color-link: #7cb0ff;
+  --color-success: #4fd6a0;
   --color-cta: #f8971d;
   --tone-success-bg: rgba(16, 185, 129, 0.18);
   --tone-success-fg: #6ee7b7;
   --tone-success-border: rgba(16, 185, 129, 0.35);
   --tone-warn-bg: rgba(245, 158, 11, 0.16);
-  --tone-warn-fg: #fbbf24;
+  --tone-warn-fg: #f2c27b;
   --tone-warn-border: rgba(245, 158, 11, 0.35);
-  --tone-danger-bg: rgba(248, 113, 113, 0.16);
-  --tone-danger-fg: #fca5a5;
-  --tone-danger-border: rgba(248, 113, 113, 0.35);
-  --tone-sky-bg: rgba(56, 189, 248, 0.16);
-  --tone-sky-fg: #7dd3fc;
-  --tone-sky-border: rgba(56, 189, 248, 0.35);
+  --tone-danger-bg: rgba(245, 138, 166, 0.16);
+  --tone-danger-fg: #f58aa6;
+  --tone-danger-border: rgba(245, 138, 166, 0.35);
+  --tone-sky-bg: rgba(124, 176, 255, 0.16);
+  --tone-sky-fg: #7cb0ff;
+  --tone-sky-border: rgba(124, 176, 255, 0.35);
+  --lg-fill: rgb(255 255 255 / 0.08);
+  --lg-fill-strong: color-mix(in srgb, rgb(16 18 24) 58%, transparent);
+  --lg-sub: rgb(255 255 255 / 0.045);
+  --lg-thumb: rgb(255 255 255 / 0.16);
+  --lg-well: rgb(0 0 0 / 0.34);
+  --lg-well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.32), inset 0 0 0 0.5px rgb(255 255 255 / 0.06);
+  --lg-edge: rgb(255 255 255 / 0.14);
+  --lg-spec: rgb(255 255 255 / 0.45);
+  --lg-spec-counter: rgb(255 255 255 / 0.16);
+  --lg-rim: inset 0 0 14px rgb(255 255 255 / 0.05);
+  --lg-bloom: inset -3px 10px 16px -12px rgb(255 255 255 / 0.22);
+  --lg-lift: 0 1px 2px rgb(0 0 0 / 0.28), 0 18px 40px -16px rgb(0 0 0 / 0.55);
+  --lg-blur: blur(24px) saturate(180%);
 }
 
-/* Filled navy controls stay brand-dark so white labels stay readable at night. */
+html:not([data-theme="dark"]) {
+  --lg-fill: rgb(255 255 255 / 0.68);
+  --lg-fill-strong: rgb(255 255 255 / 0.78);
+  --lg-sub: rgb(255 255 255 / 0.5);
+  --lg-thumb: rgb(255 255 255 / 0.94);
+  --lg-well: rgb(24 32 44 / 0.06);
+  --lg-well-shadow: inset 0 1px 2px rgb(15 23 42 / 0.1), inset 0 0 0 0.5px rgb(255 255 255 / 0.7);
+  --lg-edge: rgb(255 255 255 / 0.72);
+  --lg-spec: rgb(255 255 255 / 0.95);
+  --lg-spec-counter: rgb(255 255 255 / 0.4);
+  --lg-rim: inset 0 0 14px rgb(255 255 255 / 0.45);
+  --lg-bloom: inset -3px 10px 16px -12px rgb(255 255 255 / 0.85);
+  --lg-lift: 0 1px 2px rgb(15 23 42 / 0.06), 0 18px 40px -18px rgb(15 23 42 / 0.16);
+  --lg-blur: blur(24px) saturate(180%);
+}
+
 html[data-theme="dark"] .bg-navy,
 html.dark .bg-navy {
   background-color: #162852;
@@ -82,7 +110,7 @@ html.dark .bg-navy {
 
 html[data-theme="dark"] .text-pine,
 html.dark .text-pine {
-  color: #7dd3fc;
+  color: #7cb0ff;
 }
 
 html[data-theme="dark"] .bg-pine,
@@ -118,23 +146,24 @@ html.dark .text-pine-ink {
   .font-serif {
     color: var(--color-navy);
     font-family: var(--font-sans);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
   }
 }
 
+/* Card fill stays unlayered so it beats the Tailwind bg-card color. No display here. */
 .bg-card {
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.68);
-  border-color: rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 0 rgba(15, 23, 42, 0.05), 0 18px 40px -14px rgba(15, 23, 42, 0.12);
-}
-
-html[data-theme="dark"] .bg-card,
-html.dark .bg-card {
-  background: rgba(15, 23, 42, 0.58);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 0 rgba(0, 0, 0, 0.4), 0 22px 48px -14px rgba(0, 0, 0, 0.58);
+  border-radius: 24px;
+  background: var(--lg-fill-strong);
+  border-color: transparent;
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-rim), var(--lg-bloom), var(--lg-lift);
 }
 
 th.bg-card,
@@ -143,9 +172,9 @@ th.sticky,
 .glass-sticky-th {
   border-radius: 0;
   box-shadow: none;
-  background: rgba(248, 250, 252, 0.94);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
+  background: rgba(251, 251, 252, 0.96);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 
 html[data-theme="dark"] th.bg-card,
@@ -156,7 +185,7 @@ html.dark th.bg-card,
 html.dark th.bg-paper,
 html.dark th.sticky,
 html.dark .glass-sticky-th {
-  background: rgba(11, 18, 34, 0.94);
+  background: rgba(8, 9, 10, 0.96);
 }
 
 .select-trunc,
@@ -168,34 +197,20 @@ select {
   padding: 0 2.25rem 0 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: 12px;
-  background-color: rgba(255, 255, 255, 0.62);
+  border-radius: 14px;
+  background-color: var(--lg-sub);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.7rem center;
   background-size: 16px;
-}
-
-html[data-theme="dark"] select,
-html.dark select,
-html[data-theme="dark"] .select-trunc,
-html.dark .select-trunc {
-  background-color: rgba(15, 23, 42, 0.55);
+  box-shadow: var(--lg-well-shadow);
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 textarea {
-  border-radius: 12px;
-  background-color: rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-html[data-theme="dark"] textarea,
-html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-html.dark textarea {
-  background-color: rgba(15, 23, 42, 0.55);
+  border-radius: 14px;
+  background-color: var(--lg-sub);
+  box-shadow: var(--lg-well-shadow);
 }
 
 .mesh {
@@ -209,33 +224,31 @@ html.dark textarea {
 .mesh-orb {
   position: absolute;
   border-radius: 999px;
-  filter: blur(36px);
+  filter: blur(48px);
 }
 
 .mesh-a {
   width: 42rem;
   height: 42rem;
-  top: -10rem;
+  top: -12rem;
   left: -8rem;
-  filter: blur(48px);
-  background: rgba(22, 40, 82, 0.08);
+  background: rgba(22, 40, 82, 0.06);
 }
 
 .mesh-b {
   width: 36rem;
   height: 36rem;
-  top: 8%;
+  top: 6%;
   right: -8rem;
   background: rgba(56, 189, 248, 0.14);
 }
 
 .mesh-c {
-  width: 32rem;
-  height: 32rem;
+  width: 28rem;
+  height: 28rem;
   bottom: -8rem;
-  left: 18%;
-  filter: blur(28px);
-  background: rgba(248, 151, 29, 0.07);
+  left: 22%;
+  background: rgba(248, 151, 29, 0.06);
 }
 
 .mesh-d {
@@ -244,124 +257,164 @@ html.dark textarea {
 
 html[data-theme="dark"] .mesh-a,
 html.dark .mesh-a {
-  background: rgba(30, 64, 175, 0.24);
+  background: rgba(37, 99, 235, 0.16);
 }
 
 html[data-theme="dark"] .mesh-b,
 html.dark .mesh-b {
-  background: rgba(56, 189, 248, 0.14);
+  background: rgba(56, 189, 248, 0.1);
 }
 
 html[data-theme="dark"] .mesh-c,
 html.dark .mesh-c {
-  background: rgba(248, 151, 29, 0.07);
+  background: rgba(248, 151, 29, 0.05);
 }
 
 html[data-theme="dark"] .mesh-d,
 html.dark .mesh-d {
   display: block;
-  width: 28rem;
-  height: 28rem;
-  bottom: 12%;
+  width: 26rem;
+  height: 26rem;
+  bottom: 10%;
   right: 8%;
-  background: rgba(16, 185, 129, 0.09);
+  background: rgba(16, 185, 129, 0.06);
 }
 
-.glass-panel {
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.68);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 0 rgba(15, 23, 42, 0.05), 0 18px 40px -14px rgba(15, 23, 42, 0.12);
-}
+@layer components {
+  :where(.glass-panel, .glass-card, .glass-sub, .glass-pill, .glass-orb, .glass-thumb) {
+    position: relative;
+    isolation: isolate;
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+    box-shadow: var(--lg-rim), var(--lg-bloom), var(--lg-lift);
+    transition: transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
 
-html[data-theme="dark"] .glass-panel,
-html.dark .glass-panel {
-  background: rgba(15, 23, 42, 0.58);
-  -webkit-backdrop-filter: blur(24px) saturate(175%);
-  backdrop-filter: blur(24px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 0 rgba(0, 0, 0, 0.4), 0 22px 48px -14px rgba(0, 0, 0, 0.58);
-}
+  :where(.glass-panel) {
+    border-radius: 24px;
+    background: var(--lg-fill-strong);
+  }
 
-.glass-sub {
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.46);
-  border: 1px solid rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  transition: transform 200ms ease, border-color 200ms ease;
-}
+  :where(.glass-card) {
+    border-radius: 24px;
+    background: var(--lg-fill);
+  }
 
-.glass-sub:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--color-link) 50%, transparent);
-}
+  :where(.glass-sub) {
+    border-radius: 18px;
+    background: var(--lg-sub);
+    box-shadow: var(--lg-rim), var(--lg-bloom);
+  }
 
-html[data-theme="dark"] .glass-sub,
-html.dark .glass-sub {
-  background: rgba(255, 255, 255, 0.045);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
+  :where(.glass-pill, .glass-orb) {
+    border-radius: 999px;
+    background: var(--lg-fill);
+  }
 
-.glass-pill {
-  border-radius: 999px;
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.42);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-}
+  :where(.glass-orb) {
+    aspect-ratio: 1;
+    place-items: center;
+  }
 
-html[data-theme="dark"] .glass-pill,
-html.dark .glass-pill {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
+  :where(.glass-panel, .glass-card, .glass-sub, .glass-pill, .glass-orb, .glass-thumb)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(120px circle at var(--px, 28%) var(--py, 18%), rgb(255 255 255 / 0.28), transparent 68%);
+    opacity: 0.7;
+  }
 
-.rounded-full.bg-pine,
-.rounded-full.bg-navy,
-.glass-pill-on {
-  background-image: linear-gradient(135deg, #162852 0%, #2563eb 100%);
-  color: #fff;
-  border-color: transparent;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 22px -10px rgba(37, 99, 235, 0.75);
-}
+  :where(.glass-panel, .glass-card, .glass-sub, .glass-pill, .glass-orb, .glass-thumb, .bg-card)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      conic-gradient(
+        from 285deg,
+        transparent 0deg,
+        var(--lg-spec) 55deg,
+        transparent 110deg,
+        transparent 180deg,
+        var(--lg-spec-counter) 235deg,
+        transparent 290deg
+      ),
+      linear-gradient(var(--lg-edge), var(--lg-edge));
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
 
-html[data-theme="dark"] .rounded-full.bg-pine,
-html[data-theme="dark"] .rounded-full.bg-navy,
-html[data-theme="dark"] .glass-pill-on,
-html.dark .rounded-full.bg-pine,
-html.dark .rounded-full.bg-navy,
-html.dark .glass-pill-on {
-  background-color: transparent;
-  background-image: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%);
-  color: #fff;
-}
+  :where(.glass-panel, .glass-card, .glass-sub, .glass-pill, .glass-orb) > * {
+    position: relative;
+    z-index: 2;
+  }
 
-.glass-orb {
-  display: inline-grid;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  background:
-    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.85), transparent 42%),
-    rgba(255, 255, 255, 0.45);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 18px -10px rgba(15, 23, 42, 0.35);
-}
+  :where(.glass-well) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem;
+    border-radius: 999px;
+    background: var(--lg-well);
+    box-shadow: var(--lg-well-shadow);
+  }
 
-html[data-theme="dark"] .glass-orb,
-html.dark .glass-orb {
-  border-color: rgba(255, 255, 255, 0.16);
-  background:
-    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.28), transparent 46%),
-    rgba(15, 23, 42, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 22px -12px rgba(0, 0, 0, 0.6);
+  :where(.glass-well) :where(.glass-pill):not(.glass-thumb) {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :where(.glass-well) :where(.glass-pill):not(.glass-thumb)::before,
+  :where(.glass-well) :where(.glass-pill):not(.glass-thumb)::after {
+    opacity: 0;
+  }
+
+  :where(.glass-thumb, .glass-pill-on) {
+    background: var(--lg-thumb);
+    color: var(--color-ink);
+    box-shadow: var(--lg-lift), var(--lg-rim), var(--lg-bloom);
+  }
+
+  :where(button.glass-pill, button.glass-orb, button.glass-thumb):active {
+    transform: scale(0.98);
+  }
+
+  :where(.bg-card) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  :where(th.bg-card)::before,
+  :where(th.bg-card)::after,
+  :where(th.sticky)::before,
+  :where(th.sticky)::after,
+  :where(.glass-sticky-th)::before,
+  :where(.glass-sticky-th)::after {
+    content: none;
+  }
+
+  :where(button.border, a.border) {
+    border-radius: 999px;
+  }
+
+  @media (min-width: 768px) {
+    aside[data-collapsed="true"] nav a.glass-thumb,
+    aside[data-collapsed="true"] .rail-foot a.glass-thumb {
+      box-shadow: inset 2px 0 0 var(--color-link), var(--lg-lift), var(--lg-bloom);
+    }
+  }
 }
 
 a.bg-cta,
@@ -415,10 +468,19 @@ button.bg-cta {
 .is-exporting.glass-panel,
 .is-exporting .bg-card,
 .is-exporting .glass-panel,
+.is-exporting .glass-card,
 .is-exporting .glass-sub {
-  background: #eef3f9 !important;
+  background: #f6f8fb !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.is-exporting::before,
+.is-exporting::after,
+.is-exporting *::before,
+.is-exporting *::after {
+  content: none !important;
 }
 
 html[data-theme="dark"] .is-exporting,
@@ -426,11 +488,12 @@ html[data-theme="dark"] .is-exporting.bg-card,
 html[data-theme="dark"] .is-exporting.glass-panel,
 html[data-theme="dark"] .is-exporting .bg-card,
 html[data-theme="dark"] .is-exporting .glass-panel,
+html[data-theme="dark"] .is-exporting .glass-card,
 html[data-theme="dark"] .is-exporting .glass-sub,
 html.dark .is-exporting,
 html.dark .is-exporting .bg-card,
 html.dark .is-exporting .glass-panel,
 html.dark .is-exporting .glass-sub {
-  background: #090e1a !important;
-  color: #f8fafc;
+  background: #08090a !important;
+  color: #f4f4f5;
 }

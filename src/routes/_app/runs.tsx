@@ -364,7 +364,7 @@ function RunsPage() {
             <GuideButton topic="runs" label="About a run" />
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="glass-well">
           {plans.map((item) => {
             const state = planBadge(item.id, keys);
             const ready = state === "Live";
@@ -372,10 +372,10 @@ function RunsPage() {
               <button
                 key={item.id}
                 onClick={() => patchComposer({ plan: item.id })}
-                className={cn("border px-3 py-1.5 text-sm font-semibold", plan === item.id ? "border-navy bg-pine text-pine-ink" : "border-line bg-card text-navy")}
+                className={cn("glass-pill px-3 py-1.5 text-sm font-semibold", plan === item.id && "glass-thumb")}
               >
                 {item.title}
-                <span className={cn("ml-2 text-xs font-semibold", plan === item.id ? "text-pine-ink" : ready ? "text-success" : "text-muted")}>{state}</span>
+                <span className={cn("ml-2 text-xs font-semibold", ready ? "text-success" : "text-muted")}>{state}</span>
               </button>
             );
           })}
@@ -587,7 +587,7 @@ function RunsPage() {
       )}
 
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4" onClick={() => setAddOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 backdrop-blur-2xl" onClick={() => setAddOpen(false)}>
           <div className="mt-8 max-h-[80vh] w-full max-w-xl overflow-auto border border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-serif text-2xl">Add a custom question</h2>
@@ -606,7 +606,7 @@ function RunsPage() {
       )}
 
       {inspect && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4" onClick={() => setInspect(null)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 backdrop-blur-2xl" onClick={() => setInspect(null)}>
           <div className="mt-10 max-h-[80vh] w-full max-w-2xl overflow-auto border border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-serif text-2xl">{inspect === "run" ? runName || "This run" : inspect.intent}</h2>
@@ -784,7 +784,7 @@ function UnlockModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/35 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-2xl" onClick={onClose}>
       <form
         className="glass-panel relative w-full max-w-md p-5"
         onClick={(e) => e.stopPropagation()}

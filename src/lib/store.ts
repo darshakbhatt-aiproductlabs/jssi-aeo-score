@@ -237,7 +237,7 @@ export function applyTheme(theme: ThemeMode) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.classList.toggle("dark", theme === "dark");
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#090e1a" : "#f1f5f9");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#08090a" : "#f6f8fb");
 }
 
 const KEY = "jssi-aeo-v1";

@@ -9,6 +9,7 @@ import type { QuestionAudit, Report } from "@/lib/report";
 import { FLAG_LABEL } from "@/lib/report";
 import { cleanUrl, sourceKind } from "@/lib/score";
 import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 type Stage = { key: string; label: string; n: number };
 
@@ -33,9 +34,9 @@ export function FanExplorer({ report, run, mode }: { report: Report; run: Analys
   }
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" className={unit === "responses" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"} onClick={() => { setUnit("responses"); setPick(null); }} disabled={recorded === 0}>By Responses{responses.n ? ` (${responses.n} answers)` : ""}</button>
-        <button type="button" className={unit === "questions" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold text-navy"} onClick={() => { setUnit("questions"); setPick(null); }}>By Questions ({questions.n})</button>
+      <div className="glass-well mb-3">
+        <button type="button" className={cn("glass-pill px-3 py-1 text-xs font-semibold", unit === "responses" && "glass-thumb")} onClick={() => { setUnit("responses"); setPick(null); }} disabled={recorded === 0}>By Responses{responses.n ? ` (${responses.n} answers)` : ""}</button>
+        <button type="button" className={cn("glass-pill px-3 py-1 text-xs font-semibold", unit === "questions" && "glass-thumb")} onClick={() => { setUnit("questions"); setPick(null); }}>By Questions ({questions.n})</button>
       </div>
       {unit === "responses" && recorded === 0 ? (
         <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm text-muted">Web search fan-out telemetry was not captured on this legacy run. Switch to By Questions for the scorecard view.</p>
@@ -200,9 +201,9 @@ export function BuyerModule({ report, run }: { report: Report; run: Analysis }) 
   }, []);
   return (
     <div id="buyer-chain" className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={view === "chain" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold"} onClick={() => setView("chain")}>Top of funnel → in service (6 spokes)</button>
-        <button type="button" className={view === "stage" ? "rounded-full bg-pine px-3 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-3 py-1 text-xs font-semibold"} onClick={() => setView("stage")}>By Buyer Stage (4 spokes)</button>
+      <div className="glass-well">
+        <button type="button" className={cn("glass-pill px-3 py-1 text-xs font-semibold", view === "chain" && "glass-thumb")} onClick={() => setView("chain")}>Top of funnel → in service (6 spokes)</button>
+        <button type="button" className={cn("glass-pill px-3 py-1 text-xs font-semibold", view === "stage" && "glass-thumb")} onClick={() => setView("stage")}>By Buyer Stage (4 spokes)</button>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div className={`rounded-xl border border-line bg-paper p-2 ${view === "stage" ? "h-[22rem]" : "h-80"}`}>
@@ -221,7 +222,7 @@ export function BuyerModule({ report, run }: { report: Report; run: Analysis }) 
             >
               <PolarGrid stroke={ink.grid} />
               <PolarAngleAxis dataKey="subject" tick={(props) => <RadarTick {...props} fill={ink.axis} />} />
-              <PolarRadiusAxis angle={view === "stage" ? 45 : 30} domain={[0, 100]} tick={{ fill: ink.axis, fontSize: 10 }} stroke={ink.grid} />
+              <PolarRadiusAxis angle={view === "stage" ? 45 : 60} domain={[0, 100]} tick={{ fill: ink.axis, fontSize: 10 }} stroke={ink.grid} />
               <Radar name="Coverage %" dataKey="coverage" stroke="#94a3b8" fill="#94a3b8" fillOpacity={0.28} />
               <Radar name="JSSI visibility %" dataKey="visibility" stroke="#38bdf8" fill="#34d399" fillOpacity={0.45} />
               <Legend wrapperStyle={{ color: ink.tipText, fontSize: 12 }} />
@@ -443,10 +444,10 @@ export function CitationsMap({ report }: { report: Report }) {
           <button key={item.label} type="button" title={`${item.label} ${item.n}`} onClick={() => { setPill(item.label); setHost(null); }} style={{ width: `${(item.n / total) * 100}%`, background: sliceColor(item.label) }} />
         ))}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={pill === "All" ? "rounded-full bg-pine px-2 py-1 text-xs font-semibold text-pine-ink" : "rounded-full bg-chip px-2 py-1 text-xs font-semibold"} onClick={() => { setPill("All"); setHost(null); }}>All</button>
+      <div className="glass-well mt-3">
+        <button type="button" className={cn("glass-pill px-2 py-1 text-xs font-semibold", pill === "All" && "glass-thumb")} onClick={() => { setPill("All"); setHost(null); }}>All</button>
         {slices.map((item) => (
-          <button key={item.label} type="button" className={pill === item.label ? "rounded-full bg-pine px-2 py-1 text-xs font-semibold text-pine-ink" : "rounded-full border border-line bg-paper px-2 py-1 text-xs font-semibold text-navy"} onClick={() => { setPill(item.label); setHost(null); }}>
+          <button key={item.label} type="button" className={cn("glass-pill px-2 py-1 text-xs font-semibold", pill === item.label && "glass-thumb")} onClick={() => { setPill(item.label); setHost(null); }}>
             <span className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: sliceColor(item.label) }} />
             {item.label} · {Math.round((item.n / total) * 100)}%
           </button>

@@ -1,6 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { productById, scopeOf } from "@/data/bus";
+import { productById, scopeOf, type Bu } from "@/data/bus";
+import { pack, type Intent, type PromptRow } from "@/data/prompts";
+import { seatFor } from "@/data/market";
+import { unitOfPrompt } from "@/lib/field";
 import { confirmDesk } from "@/lib/desk.functions";
 import { sampleGlance } from "@/lib/sample";
 import { gapWord, roleWord } from "@/lib/fan";
@@ -30,6 +33,7 @@ function ResultsPage() {
   const importRuns = useApp((s) => s.importRuns);
   const patchRun = useApp((s) => s.patchRun);
   const patchComposer = useApp((s) => s.patchComposer);
+  const addMany = useApp((s) => s.addMany);
   const setProduct = useApp((s) => s.setProduct);
   const record = useApp((s) => s.record);
   const navigate = useNavigate();
@@ -103,8 +107,33 @@ function ResultsPage() {
 
   function rerun(run: Analysis) {
     const ids = [...new Set((run.rows ?? []).map((row) => row.promptId).filter(Boolean))];
+    const known = new Set([...useApp.getState().custom.map((item) => item.id), ...pack.map((item) => item.id)]);
+    const fresh: PromptRow[] = [];
+    const seen = new Set<string>();
+    for (const row of run.rows ?? []) {
+      const id = row.promptId;
+      if (!id || known.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      const intent = (["Compare", "Best of", "Trust", "Cost", "Transfer", "AOG", "Process", "Switch"] as const).includes(row.intent as Intent)
+        ? (row.intent as Intent)
+        : "Compare";
+      const inferred = unitOfPrompt(id, row.text, row.moment, intent);
+      const bu: Bu = run.bu !== "all" && run.bu !== "advisory" ? run.bu : inferred === "advisory" ? "hcm" : inferred;
+      const seat = seatFor(id, bu, intent);
+      fresh.push({
+        id,
+        bu,
+        intent,
+        weight: Number(row.weight) || 2,
+        asr: Boolean(row.asr),
+        text: row.text,
+        moment: seat.moment,
+        persona: seat.persona,
+      });
+    }
+    if (fresh.length) addMany(fresh);
     setProduct(run.productId, run.bu);
-    patchComposer({ picked: ids, rivals: run.rivals ?? [], name: run.name ?? "", scope: `${run.productId || run.bu}:${run.bu}` });
+    patchComposer({ picked: ids, rivals: run.rivals ?? [], name: run.name ?? "", scope: `${run.productId}:${run.bu}` });
     void navigate({ to: "/runs" });
   }
 
@@ -123,9 +152,9 @@ function ResultsPage() {
         <GuideButton topic="results" label="How to read a result" />
       </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">The latest run opens first. All Runs is every saved Glance. History inside a report only compares the same questions.</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === "active" && "glass-pill-on")} onClick={() => setView("active")}>Active Report</button>
-        <button type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === "all" && "glass-pill-on")} onClick={() => setView("all")}>All Runs ({runs.length || (showingSample ? 1 : 0)})</button>
+      <div className="glass-well mt-4">
+        <button type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === "active" && "glass-thumb")} onClick={() => setView("active")}>Active Report</button>
+        <button type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === "all" && "glass-thumb")} onClick={() => setView("all")}>All Runs ({runs.length || (showingSample ? 1 : 0)})</button>
       </div>
       <input
         ref={fileRef}
@@ -266,7 +295,7 @@ function DeleteDialog({ run, deskEmail, deskToken, onClose, onDeleted }: { run: 
   const [busy, setBusy] = useState(false);
   const label = run.name || productById(run.productId).name;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-2xl" onClick={onClose}>
       <form
         className="glass-panel w-full max-w-md p-5"
         onClick={(e) => e.stopPropagation()}
@@ -371,12 +400,12 @@ function RunDetail({
   return (
     <section className="mt-6">
       {tab !== "history" && <Progress run={run} />}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="glass-well mt-4">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={cn("glass-pill px-3 py-1.5 text-sm font-semibold", tab === t.id && "glass-pill-on")}
+            className={cn("glass-pill px-3 py-1.5 text-sm font-semibold", tab === t.id && "glass-thumb")}
           >
             {t.label}
           </button>
@@ -475,7 +504,7 @@ function MatrixTable({ run }: { run: Analysis }) {
           Flags only
         </label>
         <span className="text-sm text-muted">Showing {shown.length} of {rows.length} responses</span>
-        <button type="button" className="ml-auto border border-navy px-3 py-2 text-sm font-semibold text-navy" onClick={download}>Download CSV (Excel)</button>
+        <button type="button" className="glass-pill ml-auto px-3 py-2 text-sm font-semibold text-navy" onClick={download}>Download CSV (Excel)</button>
       </div>
       <div className="h-[65vh] overflow-auto rounded-2xl border border-line bg-card">
         <table className="w-full min-w-[52rem] border-separate border-spacing-0 text-left text-sm">
@@ -615,19 +644,21 @@ function SourcesTable({ run }: { run: Analysis }) {
   return (
     <div className="mt-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-2">
+        <div className="glass-well">
           {([["url", "Grouped by URL"], ["domain", "Grouped by domain"], ["flat", "All citation events"]] as const).map(([id, label]) => (
-            <button key={id} type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === id ? "glass-pill-on" : "text-navy")} onClick={() => setView(id)}>{label}</button>
+            <button key={id} type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === id && "glass-thumb")} onClick={() => setView(id)}>{label}</button>
           ))}
         </div>
-        {pills.map((item) => (
-          <button key={item} type="button" className={cn("glass-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold", pill === item ? "glass-pill-on" : "text-navy")} onClick={() => setPill(item)}>
-            {SOURCE_DOT[item] && <span className="size-2 shrink-0 rounded-full" style={{ background: SOURCE_DOT[item] }} />}
-            {item}
-          </button>
-        ))}
+        <div className="glass-well">
+          {pills.map((item) => (
+            <button key={item} type="button" className={cn("glass-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold", pill === item && "glass-thumb")} onClick={() => setPill(item)}>
+              {SOURCE_DOT[item] && <span className="size-2 shrink-0 rounded-full" style={{ background: SOURCE_DOT[item] }} />}
+              {item}
+            </button>
+          ))}
+        </div>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search URL or domain..." className="min-w-48 border border-line bg-card px-3 py-2 text-sm" />
-        <button type="button" className="ml-auto border border-navy px-3 py-2 text-sm font-semibold text-navy" onClick={download}>Download Sources CSV (Excel)</button>
+        <button type="button" className="glass-pill ml-auto px-3 py-2 text-sm font-semibold text-navy" onClick={download}>Download Sources CSV (Excel)</button>
       </div>
       <div className="h-[65vh] overflow-auto rounded-2xl border border-line bg-card">
         {filtered.length === 0 ? (

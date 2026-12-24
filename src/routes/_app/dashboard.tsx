@@ -9,7 +9,6 @@ import { chainCoverage, fieldSplit, movement } from "@/lib/field";
 import { sampleGlance, sampleVoice } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 import { buildReport } from "@/lib/report";
-import { voiceShare } from "@/lib/score";
 import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/_app/dashboard")({
@@ -38,12 +37,10 @@ function Dashboard() {
   const split = splitRows ? fieldSplit(splitRows) : null;
   const moves = latest && previous ? movement(previous, latest).filter((row) => row.change !== "same").slice(0, 4) : [];
   const cover = chainCoverage(prompts, splitRows ?? []);
-  const scored = (rows: { read?: string; pass?: number; turn?: number; named: boolean; cited: boolean; firstPick: boolean }[]) =>
-    rows.filter((row) => row.read !== "second" && (row.pass ?? 1) === 1 && (row.turn ?? 1) === 1);
   const chart = selected
-    ? [{ engine: selected.model || "ChatGPT", share: voiceShare(scored(selected.rows)) }]
+    ? [{ engine: selected.model || "ChatGPT", share: report?.share ?? 0 }]
     : unitRuns.length
-      ? unitRuns.map((run) => ({ engine: run.name || run.model || "Run", share: voiceShare(scored(run.rows)) }))
+      ? unitRuns.map((run) => ({ engine: run.name || run.model || "Run", share: buildReport(run, unit.full).share }))
       : null;
 
   return (
@@ -80,22 +77,22 @@ function Dashboard() {
       )}
 
       <div className="mt-6 grid gap-4 md:grid-cols-4">
-        <article className="rounded-xl border border-line bg-card p-5">
+        <article className="glass-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">FIRST PICK</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.first}/${report.n}` : "—"}</p>
           <p className="mt-2 text-sm text-muted">{report ? "The buy" : "No run in this unit"}</p>
         </article>
-        <article className="rounded-xl border border-line bg-card p-5">
+        <article className="glass-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">OWNED URL</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.cited}/${report.n}` : prompts.length}</p>
           <p className="mt-2 text-sm text-muted">{report ? "jetsupport.com cited" : `${prompts.filter((p) => !p.asr).length} clean · ${prompts.filter((p) => p.asr).length} ASR`}</p>
         </article>
-        <article className="rounded-xl border border-line bg-card p-5">
+        <article className="glass-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">JOBS HELD</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.intel.jobsHeld}/${report.intel.jobs.filter((job) => job.result !== "empty").length}` : "—"}</p>
           <p className="mt-2 text-sm text-muted">{report ? `${report.intel.jobsWon} exclusive · ${report.intel.jobs.filter((job) => job.result === "shared").length} shared` : "No run in this unit"}</p>
         </article>
-        <article className="rounded-xl border border-line bg-card p-5">
+        <article className="glass-card p-5">
           <p className="text-xs font-semibold tracking-widest text-faint">SHARE OF VOICE</p>
           <p className="mt-3 font-serif text-4xl">{report ? `${report.share}%` : "—"}</p>
           <p className="mt-2 text-sm text-muted">{report ? report.engine : "Sample until a Glance"}</p>
@@ -108,7 +105,7 @@ function Dashboard() {
         </p>
       )}
 
-      <section className="mt-4 rounded-xl border border-line bg-card p-5">
+      <section className="glass-panel mt-4 p-5">
         <h2 className="font-serif text-2xl">Read the number before you brief it</h2>
         <p className="mt-3 text-sm leading-relaxed">{reading.mention}</p>
         <p className="mt-2 text-sm leading-relaxed">{reading.volume}</p>
@@ -131,7 +128,7 @@ function Dashboard() {
         </ul>
       </section>
 
-      <section className="mt-4 rounded-xl border border-line bg-card p-5">
+      <section className="glass-panel mt-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="font-serif text-2xl">
             Decision against operate
@@ -180,7 +177,7 @@ function Dashboard() {
         )}
       </section>
 
-      <section className="mt-4 rounded-xl border border-line bg-card p-5 md:p-6">
+      <section className="glass-panel mt-4 p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 font-serif text-2xl">

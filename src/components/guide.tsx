@@ -422,7 +422,7 @@ export function GuideButton({ topic, label }: { topic: GuideTopic; label: string
         e.stopPropagation();
         setGuide(topic);
       }}
-      className="glass-orb size-6 shrink-0 text-link"
+      className="glass-orb grid size-6 shrink-0 place-items-center text-link"
     >
       <Info className="size-4" />
     </button>
@@ -477,14 +477,14 @@ export function GuideTray() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-sm" onClick={() => setGuide(null)}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-2xl" onClick={() => setGuide(null)}>
       <aside className="glass-panel h-full w-full max-w-md overflow-auto rounded-none border-y-0 border-r-0 p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-muted">GUIDE · {unit.label.toUpperCase()}</p>
             <h2 className="mt-1 font-serif text-2xl">{section.title}</h2>
           </div>
-          <button aria-label="Close guide" onClick={() => setGuide(null)} className="glass-orb size-8">
+          <button aria-label="Close guide" onClick={() => setGuide(null)} className="glass-orb grid size-8 place-items-center">
             <X className="size-4" />
           </button>
         </div>

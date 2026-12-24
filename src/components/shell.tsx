@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { productById, products, scopeOf, units } from "@/data/bus";
 import { peers, peersInScope } from "@/data/peers";
 import { GuideTray } from "@/components/guide";
+import { useGlassSheen } from "@/components/glass";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +49,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState(false);
+  useGlassSheen();
 
   useEffect(() => {
     hydrate();
@@ -92,38 +94,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
           />
         )}
         <aside
+          data-collapsed={collapsed ? "true" : "false"}
           className={cn(
-            "glass-panel fixed inset-y-3 left-3 z-40 flex flex-col rounded-2xl transition-[width,transform] md:sticky md:top-3 md:h-[calc(100vh-1.5rem)] md:translate-x-0",
-            collapsed ? "md:w-16" : "w-64",
+            "glass-panel fixed inset-y-3 left-3 z-40 flex w-64 flex-col overflow-hidden rounded-[24px] transition-[width,transform] md:sticky md:top-3 md:h-[calc(100vh-1.5rem)] md:translate-x-0",
+            collapsed ? "md:w-[74px]" : "md:w-64",
             railOpen ? "translate-x-0" : "-translate-x-[120%] md:translate-x-0",
           )}
         >
-          <div className={cn("flex items-center gap-3 px-4 pt-5", collapsed && "md:justify-center md:px-2")}>
-            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-pine font-serif text-lg text-pine-ink">
-              J
-            </div>
-            <div className={cn("min-w-0", collapsed && "md:hidden")}>
+          <div className={cn("flex items-center gap-2 px-3 pt-4", collapsed && "md:flex-col md:items-center md:gap-2.5 md:px-2")}>
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-pine font-serif text-lg text-pine-ink">J</div>
+            <div className={cn("min-w-0 flex-1", collapsed && "md:hidden")}>
               <div className="font-serif text-lg leading-none tracking-tight">JSSI</div>
               <div className="mt-1 text-xs text-muted">jetsupport.com · AEO</div>
             </div>
             <button
-              className="glass-orb ml-auto hidden size-8 md:grid"
+              type="button"
+              className="glass-orb hidden size-8 shrink-0 place-items-center md:grid"
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setCollapsed(!collapsed)}
             >
               <ChevronLeft className={cn("size-4", collapsed && "rotate-180")} />
             </button>
-            <ThemeToggle className={cn("ml-1", collapsed && "md:hidden")} />
-            <button className="glass-orb ml-auto size-8 md:hidden" aria-label="Close" onClick={() => setRail(false)}>
+            <ThemeToggle />
+            <button type="button" className="glass-orb grid size-8 shrink-0 place-items-center md:hidden" aria-label="Close" onClick={() => setRail(false)}>
               <X className="size-5" />
             </button>
           </div>
-
-          {collapsed && (
-            <div className="mt-3 hidden justify-center md:flex">
-              <ThemeToggle />
-            </div>
-          )}
 
           <div className={cn("px-3 pt-4", collapsed && "md:hidden")}>
             <div className="relative">
@@ -194,7 +190,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <nav className="mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
+          <nav className="mt-4 flex flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2">
             {nav.map((item) => {
               const Icon = item.icon;
               const active = "exact" in item && item.exact ? path === item.to : path === item.to;
@@ -204,9 +200,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   to={item.to}
                   title={item.label}
                   className={cn(
-                    "glass-pill flex items-center gap-3 px-3 py-2 text-sm text-ink",
-                    active && "glass-pill-on font-semibold",
-                    collapsed && "md:justify-center md:px-0",
+                    "glass-pill flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-ink",
+                    active && "glass-thumb font-semibold",
+                    collapsed && "md:mx-auto md:size-10 md:justify-center md:px-0",
                   )}
                 >
                   <Icon className="size-4 shrink-0" />
@@ -216,13 +212,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className={cn("border-t border-line px-3 py-3", collapsed && "md:px-2")}>
+          <div className={cn("rail-foot border-t border-line px-3 py-3", collapsed && "md:px-2")}>
             <Link
               to="/contact"
               className={cn(
-                "glass-pill flex items-center gap-3 px-2 py-2 text-sm",
-                path === "/contact" && "glass-pill-on font-semibold",
-                collapsed && "md:justify-center",
+                "glass-pill flex items-center gap-3 rounded-xl px-2 py-2 text-sm",
+                path === "/contact" && "glass-thumb font-semibold",
+                collapsed && "md:mx-auto md:size-10 md:justify-center md:px-0",
               )}
             >
               <Mail className="size-4" />
@@ -239,7 +235,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <div className="min-w-0 flex-1">
           <div className="glass-panel flex items-center gap-3 px-4 py-3 md:hidden">
-            <button aria-label="Open menu" onClick={() => setRail(true)} className="glass-orb size-10">
+            <button aria-label="Open menu" onClick={() => setRail(true)} className="glass-orb grid size-10 place-items-center">
               <Menu className="size-5" />
             </button>
             <div className="min-w-0">
@@ -276,7 +272,7 @@ function ThemeToggle({ className }: { className?: string }) {
       aria-label={dark ? "Switch to day mode" : "Switch to night mode"}
       title={dark ? "Day" : "Night"}
       onClick={() => setTheme(dark ? "light" : "dark")}
-      className={cn("glass-orb size-9 shrink-0 text-navy", className)}
+      className={cn("glass-orb grid size-8 shrink-0 place-items-center text-navy", className)}
     >
       {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </button>
