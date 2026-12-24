@@ -255,6 +255,12 @@ textarea {
   display: none;
 }
 
+html[data-theme="dark"] :where(.glass-sheet),
+html.dark :where(.glass-sheet) {
+  background: rgba(18, 19, 22, 0.94);
+  border-left-color: rgba(255, 255, 255, 0.1);
+  box-shadow: -24px 0 56px rgb(0 0 0 / 0.45);
+}
 html[data-theme="dark"] .mesh-a,
 html.dark .mesh-a {
   background: rgba(37, 99, 235, 0.16);
@@ -358,6 +364,15 @@ html.dark .mesh-d {
   :where(.glass-panel, .glass-card, .glass-sub, .glass-pill, .glass-orb) > * {
     position: relative;
     z-index: 2;
+  }
+
+  :where(.glass-sheet) {
+    background: rgba(251, 251, 252, 0.92);
+    color: var(--color-ink);
+    border-left: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: -20px 0 48px rgb(15 23 42 / 0.12);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
   }
 
   :where(.glass-well) {

@@ -477,8 +477,8 @@ export function GuideTray() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-2xl" onClick={() => setGuide(null)}>
-      <aside className="glass-panel h-full w-full max-w-md overflow-auto rounded-none border-y-0 border-r-0 p-5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/25" onClick={() => setGuide(null)}>
+      <aside className="glass-sheet h-full w-full max-w-md overflow-auto p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-muted">GUIDE · {unit.label.toUpperCase()}</p>
