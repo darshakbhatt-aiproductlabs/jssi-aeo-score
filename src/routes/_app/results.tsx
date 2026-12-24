@@ -104,7 +104,7 @@ function ResultsPage() {
   function rerun(run: Analysis) {
     const ids = [...new Set((run.rows ?? []).map((row) => row.promptId).filter(Boolean))];
     setProduct(run.productId, run.bu);
-    patchComposer({ picked: ids, rivals: run.rivals ?? [], name: run.name ?? "", scope: String(run.bu) });
+    patchComposer({ picked: ids, rivals: run.rivals ?? [], name: run.name ?? "", scope: `${run.productId || run.bu}:${run.bu}` });
     void navigate({ to: "/runs" });
   }
 
@@ -124,8 +124,8 @@ function ResultsPage() {
       </h1>
       <p className="mt-3 max-w-2xl leading-relaxed">The latest run opens first. All Runs is every saved Glance. History inside a report only compares the same questions.</p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className={cn("rounded-full px-3 py-2 text-sm font-semibold", view === "active" ? "bg-navy text-white" : "border border-line bg-card")} onClick={() => setView("active")}>Active Report</button>
-        <button type="button" className={cn("rounded-full px-3 py-2 text-sm font-semibold", view === "all" ? "bg-navy text-white" : "border border-line bg-card")} onClick={() => setView("all")}>All Runs ({runs.length || (showingSample ? 1 : 0)})</button>
+        <button type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === "active" && "glass-pill-on")} onClick={() => setView("active")}>Active Report</button>
+        <button type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === "all" && "glass-pill-on")} onClick={() => setView("all")}>All Runs ({runs.length || (showingSample ? 1 : 0)})</button>
       </div>
       <input
         ref={fileRef}
@@ -165,7 +165,7 @@ function ResultsPage() {
 
       {active && view === "active" && (
         <>
-          <section className="mt-6 rounded-2xl border border-line bg-card p-4">
+          <section className="glass-panel mt-6 p-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold tracking-wide text-faint">{showingSample ? "SAMPLE · READ-ONLY" : "ACTIVE RUN"}</p>
@@ -266,9 +266,9 @@ function DeleteDialog({ run, deskEmail, deskToken, onClose, onDeleted }: { run: 
   const [busy, setBusy] = useState(false);
   const label = run.name || productById(run.productId).name;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
       <form
-        className="w-full max-w-md border border-line bg-card p-5"
+        className="glass-panel w-full max-w-md p-5"
         onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {
           e.preventDefault();
@@ -289,7 +289,10 @@ function DeleteDialog({ run, deskEmail, deskToken, onClose, onDeleted }: { run: 
           }
         }}
       >
-        <h2 className="font-serif text-2xl text-navy">Delete this run</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-serif text-2xl text-navy">Delete this run</h2>
+          <button type="button" aria-label="Close" className="glass-orb size-8" onClick={onClose}>×</button>
+        </div>
         <p className="mt-2 text-sm text-muted">“{label}” leaves this desk. The export you already downloaded is not affected.</p>
         {deskEmail ? (
           <label className="mt-4 block text-sm">
@@ -368,12 +371,12 @@ function RunDetail({
   return (
     <section className="mt-6">
       {tab !== "history" && <Progress run={run} />}
-      <div className="mt-4 flex flex-wrap gap-2 border-b border-line">
+      <div className="mt-4 flex flex-wrap gap-2">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={cn("border-b-2 px-3 py-2 text-sm font-semibold", tab === t.id ? "border-pine text-pine" : "border-transparent text-muted")}
+            className={cn("glass-pill px-3 py-1.5 text-sm font-semibold", tab === t.id && "glass-pill-on")}
           >
             {t.label}
           </button>
@@ -519,6 +522,11 @@ function AnswersTable({ run }: { run: Analysis }) {
   const [open, setOpen] = useState<string | null>(null);
   const engines = [...new Set(rows.map((row) => row.engine || "ChatGPT"))];
   const questions = [...new Set(rows.map((row) => row.text).filter(Boolean))];
+  const passTotal = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of rows) map.set(row.promptId, Math.max(map.get(row.promptId) ?? 0, row.pass ?? 1));
+    return map;
+  }, [rows]);
   const shown = rows.filter((row) => {
     if (flagsOnly && !flagged.has(row.promptId)) return false;
     if (engine !== "all" && (row.engine || "ChatGPT") !== engine) return false;
@@ -530,11 +538,11 @@ function AnswersTable({ run }: { run: Analysis }) {
     <div className="mt-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search answers..." className="min-w-48 border border-line bg-card px-3 py-2 text-sm" />
-        <select value={engine} onChange={(e) => setEngine(e.target.value)} className="max-w-xs border border-line bg-card px-3 py-2 text-sm">
+        <select value={engine} onChange={(e) => setEngine(e.target.value)} className="select-trunc max-w-xs border border-line bg-card px-3 py-2 text-sm">
           <option value="all">All engines</option>
           {engines.map((item) => <option key={item}>{item}</option>)}
         </select>
-        <select value={question} onChange={(e) => setQuestion(e.target.value)} className="max-w-md border border-line bg-card px-3 py-2 text-sm">
+        <select value={question} onChange={(e) => setQuestion(e.target.value)} className="select-trunc max-w-md border border-line bg-card px-3 py-2 text-sm">
           <option value="all">All questions</option>
           {questions.map((item) => <option key={item}>{item}</option>)}
         </select>
@@ -549,8 +557,11 @@ function AnswersTable({ run }: { run: Analysis }) {
           const key = rowKey(row);
           const expanded = open === key;
           return (
-            <article key={key} className="rounded-2xl border border-line bg-card p-5">
-              <p className="text-xs font-semibold tracking-wide text-faint">{row.intent || "Question"} · {row.engine || "ChatGPT"}{row.fan?.gap ? ` · ${gapWord(row.fan.gap)}` : ""}</p>
+            <article key={key} className="glass-sub p-5">
+              <p className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wide text-faint">
+                <span>{row.intent || "Question"} · {row.engine || "ChatGPT"}{row.fan?.gap ? ` · ${gapWord(row.fan.gap)}` : ""}</span>
+                <span className="tone-sky px-2 py-0.5">Pass {row.pass ?? 1}/{passTotal.get(row.promptId) ?? row.pass ?? 1} · {row.read === "second" ? "Model 2" : "Model 1"}</span>
+              </p>
               <h3 className="mt-1 font-medium">{row.text}</h3>
               <button type="button" className="mt-2 text-sm font-semibold text-link" onClick={() => setOpen(expanded ? null : key)}>
                 {expanded ? "Hide answer" : "Show answer"}
@@ -569,15 +580,24 @@ function AnswersTable({ run }: { run: Analysis }) {
   );
 }
 
+const SOURCE_DOT: Record<string, string> = {
+  Owned: "#10b981",
+  "OEM / Competitor": "#ef4444",
+  "Trade Press": "#38bdf8",
+  "Broker / Valuation": "#f59e0b",
+  "FAA / Regulatory": "#6366f1",
+  Other: "#64748b",
+};
+
 function SourcesTable({ run }: { run: Analysis }) {
   const rows = run.rows ?? [];
   const events = rows.flatMap((row) => citesOf(row).map((cite) => ({ ...cite, prompt: row.text ?? "", engine: row.engine || "ChatGPT", promptId: row.promptId })));
   const [view, setView] = useState<"url" | "domain" | "flat">("url");
   const [pill, setPill] = useState("All");
   const [query, setQuery] = useState("");
-  const pills = ["All", "Owned", "Competitor", "Trade Press", "Broker / Valuation", "FAA / Regulatory", "Other"];
+  const pills = ["All", "Owned", "OEM / Competitor", "Trade Press", "Broker / Valuation", "FAA / Regulatory", "Other"];
   const filtered = events.filter((item) => {
-    if (pill !== "All" && pillWord(sourceLabel(item.url)) !== pill) return false;
+    if (pill !== "All" && sourceLabel(item.url) !== pill) return false;
     if (query && !`${item.url} ${hostOf(item.url)}`.toLowerCase().includes(query.toLowerCase())) return false;
     return true;
   });
@@ -595,13 +615,16 @@ function SourcesTable({ run }: { run: Analysis }) {
   return (
     <div className="mt-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex border border-line">
-          <button type="button" className={cn("px-3 py-2 text-sm font-semibold", view === "url" ? "bg-navy text-white" : "bg-card")} onClick={() => setView("url")}>Grouped by URL</button>
-          <button type="button" className={cn("px-3 py-2 text-sm font-semibold", view === "domain" ? "bg-navy text-white" : "bg-card")} onClick={() => setView("domain")}>Grouped by domain</button>
-          <button type="button" className={cn("px-3 py-2 text-sm font-semibold", view === "flat" ? "bg-navy text-white" : "bg-card")} onClick={() => setView("flat")}>All citation events</button>
+        <div className="flex flex-wrap gap-2">
+          {([["url", "Grouped by URL"], ["domain", "Grouped by domain"], ["flat", "All citation events"]] as const).map(([id, label]) => (
+            <button key={id} type="button" className={cn("glass-pill px-3 py-2 text-sm font-semibold", view === id ? "glass-pill-on" : "text-navy")} onClick={() => setView(id)}>{label}</button>
+          ))}
         </div>
         {pills.map((item) => (
-          <button key={item} type="button" className={cn("border px-2 py-1 text-xs font-semibold", pill === item ? "border-navy bg-navy text-white" : "border-line bg-card")} onClick={() => setPill(item)}>{item}</button>
+          <button key={item} type="button" className={cn("glass-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold", pill === item ? "glass-pill-on" : "text-navy")} onClick={() => setPill(item)}>
+            {SOURCE_DOT[item] && <span className="size-2 shrink-0 rounded-full" style={{ background: SOURCE_DOT[item] }} />}
+            {item}
+          </button>
         ))}
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search URL or domain..." className="min-w-48 border border-line bg-card px-3 py-2 text-sm" />
         <button type="button" className="ml-auto border border-navy px-3 py-2 text-sm font-semibold text-navy" onClick={download}>Download Sources CSV (Excel)</button>
@@ -614,7 +637,7 @@ function SourcesTable({ run }: { run: Analysis }) {
             <thead className="text-xs text-faint">
               <tr>
                 {["Category", "Domain", "Role", "URL", "Times cited", "Questions"].map((label) => (
-                  <th key={label} className="sticky top-0 z-20 border-b border-line bg-card px-3 py-3 font-semibold">{label}</th>
+                  <th key={label} className="glass-sticky-th sticky top-0 z-20 border-b border-line px-3 py-3 font-semibold">{label}</th>
                 ))}
               </tr>
             </thead>
@@ -636,7 +659,7 @@ function SourcesTable({ run }: { run: Analysis }) {
             <thead className="text-xs text-faint">
               <tr>
                 {["Category", "Role", "URL", "Question", "Engine"].map((label) => (
-                  <th key={label} className="sticky top-0 z-10 bg-card px-3 py-3 font-semibold">{label}</th>
+                  <th key={label} className="glass-sticky-th sticky top-0 z-10 px-3 py-3 font-semibold">{label}</th>
                 ))}
               </tr>
             </thead>
@@ -985,11 +1008,6 @@ function groupCites(events: { url: string; role?: string; prompt: string; engine
     map.set(event.url, current);
   }
   return [...map.values()].sort((a, b) => b.times - a.times);
-}
-
-function pillWord(label: string) {
-  if (label === "OEM / Competitor") return "Competitor";
-  return label;
 }
 
 function hostOf(url: string) {

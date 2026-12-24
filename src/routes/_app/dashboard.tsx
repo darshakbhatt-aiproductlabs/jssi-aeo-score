@@ -16,6 +16,10 @@ export const Route = createFileRoute("/_app/dashboard")({
   component: Dashboard,
 });
 
+function ownedLine(n: number) {
+  return `${n} owned URL${n === 1 ? "" : "s"}.`;
+}
+
 function Dashboard() {
   const { product, unit, bu } = useFocus();
   const runs = useApp((s) => s.runs);
@@ -98,7 +102,11 @@ function Dashboard() {
         </article>
       </div>
 
-      {report && <p className="mt-4 max-w-3xl text-sm leading-relaxed">{report.intel.jobs.find((job) => job.result === "loss")?.why ?? report.narrative}</p>}
+      {report && (
+        <p className="glass-sub mt-4 max-w-3xl p-4 text-sm leading-relaxed">
+          {report.intel.jobs.find((job) => job.result === "loss")?.why ?? report.narrative}
+        </p>
+      )}
 
       <section className="mt-4 rounded-xl border border-line bg-card p-5">
         <h2 className="font-serif text-2xl">Read the number before you brief it</h2>
@@ -137,16 +145,16 @@ function Dashboard() {
           {sampleUnit ? "Sample · hourly programs, until this unit has a run. A volume tool would average these. Do not." : "The latest run in this unit. A volume tool would average these. Do not."}
         </p>
         {split ? (
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <article className="border border-line bg-rail p-4">
+          <div className="mt-4 grid items-stretch gap-3 md:grid-cols-2">
+            <article className="glass-sub h-full p-4">
               <p className="text-xs font-semibold tracking-widest text-faint">DECISION</p>
               <p className="mt-2 font-serif text-3xl">{split.decision.named}/{split.decision.n} named</p>
-              <p className="mt-1 text-sm text-muted">{split.decision.cited} owned URLs. Chosen once.</p>
+              <p className="mt-1 text-sm text-muted">{ownedLine(split.decision.cited)} Chosen once.</p>
             </article>
-            <article className="border border-line bg-rail p-4">
+            <article className="glass-sub h-full p-4">
               <p className="text-xs font-semibold tracking-widest text-faint">OPERATE</p>
               <p className="mt-2 font-serif text-3xl">{split.operate.named}/{split.operate.n} named</p>
-              <p className="mt-1 text-sm text-muted">{split.operate.cited} owned URLs. Asked often.</p>
+              <p className="mt-1 text-sm text-muted">{ownedLine(split.operate.cited)} Asked often.</p>
             </article>
           </div>
         ) : (

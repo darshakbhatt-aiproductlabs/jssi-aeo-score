@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { activeUnits, productById, scopeOf, type Bu } from "@/data/bus";
 import { defaultRivals, peersInScope } from "@/data/peers";
@@ -7,7 +7,7 @@ import { personaLabel, type Persona } from "@/data/market";
 import { QuestionForm } from "@/components/question-form";
 import { GuideButton } from "@/components/guide";
 import { useFocus } from "@/components/shell";
-import { engineStatus } from "@/lib/desk.functions";
+import { engineStatus, unlockDesk } from "@/lib/desk.functions";
 import { estimateUsd, engineLine, GLANCE_BATCH, money, modelById, openaiModels, planBadge, plans, secondModel, type EngineStatus, type PlanId } from "@/lib/engines";
 import { seatFor } from "@/data/market";
 import { runGlance } from "@/lib/run.functions";
@@ -382,21 +382,21 @@ function RunsPage() {
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 border-b border-line">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {(["build", "peers", "saved"] as const).map((id) => (
           <button
             key={id}
             onClick={() => setPanel(id)}
-            className={cn("border-b-2 px-3 py-2 text-sm font-semibold", panel === id ? "border-navy text-navy" : "border-transparent text-muted")}
+            className={cn("glass-pill px-3 py-2 text-sm font-semibold", panel === id ? "glass-pill-on" : "text-navy")}
           >
-            {id === "build" ? "Build Run" : id === "peers" ? "Peers & {RIVALS}" : "Saved Setups"}
+            {id === "build" ? "Build Run" : id === "peers" ? "Peer slot" : "Saved Setups"}
           </button>
         ))}
-        <button className="ml-auto border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => setAddOpen(true)}>
+        <button className="glass-pill ml-auto px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => setAddOpen(true)}>
           + Add custom question
         </button>
       </div>
-      {panel === "peers" && <p className="mt-2 text-xs text-muted">{"{RIVALS}"} · {pickedRivals.filter(Boolean).slice(0, 3).join(" · ") || "None yet"}</p>}
+      {panel === "peers" && <p className="mt-2 text-xs text-muted">Peer slot · {pickedRivals.filter(Boolean).slice(0, 3).join(" · ") || "None yet"}</p>}
 
       {panel === "build" && (
         <>
@@ -454,7 +454,7 @@ function RunsPage() {
                           <span className="text-xs text-faint">
                             {row.intent} · {row.bu.toUpperCase()} · {personaLabel(row.persona)} · {row.weight}×
                             {row.asr && <span className="ml-2 bg-chip px-1.5 py-0.5 text-brass">ASR</span>}
-                            {row.text.includes("{RIVALS}") && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-navy">{"{RIVALS}"}</span>}
+                            {row.text.includes("{RIVALS}") && <span className="tone-sky ml-2 px-1.5 py-0.5 text-[11px] font-semibold">Peer slot</span>}
                           </span>
                           <span className="mt-0.5 block text-sm">{fill(row.text)}</span>
                         </span>
@@ -497,8 +497,8 @@ function RunsPage() {
 
       {panel === "peers" && (
         <section className="mt-3 border border-line bg-card p-4">
-          <h2 className="font-serif text-2xl">Peers in {"{RIVALS}"}</h2>
-          <p className="mt-1 text-sm text-muted">The first three names fill {"{RIVALS}"} in a question. Pick from this unit, or type a name that is not on the list.</p>
+          <h2 className="font-serif text-2xl">Peers in the slot</h2>
+          <p className="mt-1 text-sm text-muted">The first three names fill the peer slot in a question. Pick from this unit, or type a name that is not on the list.</p>
           <ul className="mt-3 space-y-2">
             {pickedRivals.map((name, i) => (
               <li key={`${name}-${i}`} className="flex gap-2">
@@ -553,7 +553,7 @@ function RunsPage() {
                 <li key={setup.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <div>
                     <p className="font-semibold text-navy">{setup.name}</p>
-                    <p className="text-xs text-muted">{setup.promptIds.length} questions · {setup.bu === "all" ? "All" : setup.bu.toUpperCase()} · {stamp(setup.createdAt)}</p>
+                    <p className="text-xs text-muted">{qty(setup.promptIds.length, "question")} · {setup.bu === "all" ? "All" : setup.bu.toUpperCase()} · {stamp(setup.createdAt)}</p>
                   </div>
                   <div className="flex gap-2">
                     <button className="border border-line px-3 py-1.5 text-sm font-semibold" onClick={() => { openSetup(setup); setPanel("build"); }}>Open</button>
@@ -640,7 +640,7 @@ function QuestionFacts({ row, filled }: { row: PromptRow; filled: string }) {
       <p className="mt-2 text-muted">
         {row.intent} · {row.bu.toUpperCase()} · {row.weight}× · {row.asr ? "Spoken typo" : "Clean wording"}
       </p>
-      {row.text.includes("{RIVALS}") && <p className="mt-1 text-muted">Template: {row.text}</p>}
+      {row.text.includes("{RIVALS}") && <p className="mt-1 text-muted">Uses the peer slot. The first three names fill that slot.</p>}
     </div>
   );
 }
@@ -697,6 +697,7 @@ function RunBuilder({
   onRemove: (id: string) => void;
 }) {
   const models = secondOn ? 2 : 1;
+  const [unlockOpen, setUnlockOpen] = useState(false);
   return (
     <aside className="min-w-0 border border-line bg-card p-3 md:sticky md:top-3 md:max-h-[calc(100vh-1.5rem)] md:overflow-auto">
       <h2 className="flex items-center gap-2 font-serif text-xl">
@@ -704,7 +705,7 @@ function RunBuilder({
         <GuideButton topic="in-run" label="What this panel counts" />
       </h2>
       <p className="mt-2 border border-line bg-chip px-2 py-1.5 text-xs font-semibold leading-relaxed text-navy">
-        {selected.length} questions × {models} model{models === 1 ? "" : "s"} × {passes} pass{passes === 1 ? "" : "es"} (+ {followCount} follow-ups) = {calls} API calls (~{money(cost)})
+        {qty(selected.length, "question")} × {qty(models, "model")} × {qty(passes, "pass", "passes")} (+ {qty(followCount, "follow-up")}) = {qty(calls, "API call")} (~{money(cost)})
       </p>
       <ul className="mt-3 max-h-36 space-y-2 overflow-auto">
         {selected.map((row) => (
@@ -763,10 +764,67 @@ function RunBuilder({
           {busy ? "Running Glance…" : `Run now · ${money(cost)}`}
         </button>
       ) : (
-        <Link to="/settings" className="mt-2 block bg-cta px-4 py-2.5 text-center text-sm font-semibold text-navy">Unlock to run</Link>
+        <button type="button" onClick={() => setUnlockOpen(true)} className="mt-2 w-full bg-cta px-4 py-2.5 text-sm font-semibold text-navy">Unlock to run</button>
       )}
+      {unlockOpen && <UnlockModal onClose={() => setUnlockOpen(false)} />}
       <p className="mt-2 text-xs text-muted">{deskEmail ? `Desk open for ${deskEmail}` : "You can save without unlocking. A live run needs the desk."}</p>
     </aside>
+  );
+}
+
+function qty(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function UnlockModal({ onClose }: { onClose: () => void }) {
+  const setDesk = useApp((s) => s.setDesk);
+  const record = useApp((s) => s.record);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/35 p-4 backdrop-blur-sm" onClick={onClose}>
+      <form
+        className="glass-panel relative w-full max-w-md p-5"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            const res = await unlockDesk({ data: { email, password } });
+            if (!res.ok) {
+              setError(res.error);
+              return;
+            }
+            setDesk(res.email, res.token);
+            record(res.email, "unlock", "Unlocked the desk");
+            onClose();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not unlock.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <button type="button" className="glass-orb absolute top-3 right-3 size-8 text-sm" onClick={onClose} aria-label="Close">×</button>
+        <h2 className="pr-10 font-serif text-2xl">Unlock the desk</h2>
+        <p className="mt-2 text-sm text-muted">A live Glance needs the desk. The questions you already picked stay on this page.</p>
+        <label className="mt-4 block text-sm">
+          Email
+          <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required autoComplete="username" className="mt-1 w-full border border-line px-3 py-2" />
+        </label>
+        <label className="mt-3 block text-sm">
+          Password
+          <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" required autoComplete="current-password" className="mt-1 w-full border border-line px-3 py-2" />
+        </label>
+        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+        <button disabled={busy} className="mt-4 bg-cta px-4 py-2 text-sm font-semibold text-navy disabled:opacity-60">
+          {busy ? "Checking…" : "Unlock live Glance"}
+        </button>
+      </form>
+    </div>
   );
 }
 

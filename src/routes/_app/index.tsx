@@ -5,6 +5,7 @@ import { activeUnits } from "@/data/bus";
 import { GuideButton } from "@/components/guide";
 import { engineStatus } from "@/lib/desk.functions";
 import { engineLine, type EngineStatus } from "@/lib/engines";
+import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/_app/")({
   component: Home,
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/_app/")({
 
 function Home() {
   const [keys, setKeys] = useState<EngineStatus | null>(null);
+  const hasRuns = useApp((s) => s.runs.length > 0);
   useEffect(() => {
     engineStatus().then(setKeys);
   }, []);
@@ -38,12 +40,17 @@ function Home() {
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link to="/runs" className="bg-cta px-4 py-2.5 text-sm font-semibold text-navy">
-          Run your first analysis
+          {hasRuns ? "Start a new Glance" : "Run your first analysis"}
         </Link>
-        <Link to="/dashboard" className="rounded-lg border border-line bg-card px-4 py-2.5 text-sm font-semibold">
+        {hasRuns && (
+          <Link to="/results" className="glass-pill px-4 py-2.5 text-sm font-semibold text-navy">
+            View latest results
+          </Link>
+        )}
+        <Link to="/dashboard" className="glass-pill px-4 py-2.5 text-sm font-semibold text-navy">
           Open dashboard
         </Link>
-        <Link to="/companies" className="rounded-lg border border-line bg-card px-4 py-2.5 text-sm font-semibold">
+        <Link to="/companies" className="glass-pill px-4 py-2.5 text-sm font-semibold text-navy">
           Open the peer map
         </Link>
       </div>
@@ -57,13 +64,13 @@ function Home() {
           <GuideButton topic="aeo" label="What AEO and GEO mean" />
         </h2>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <article className="border border-line bg-card p-5">
+          <article className="glass-panel p-5">
             <h3 className="font-serif text-xl">What this app is</h3>
             <p className="mt-2 text-sm leading-relaxed">
               AEO. It asks the questions buyers already ask and scores the answer: cited, named, first pick, or missing. That is visibility inside the model.
             </p>
           </article>
-          <article className="border border-line bg-card p-5">
+          <article className="glass-panel p-5">
             <h3 className="font-serif text-xl">What GEO adds</h3>
             <p className="mt-2 text-sm leading-relaxed">
               GEO is the page on jetsupport.com that the answer should have cited. The Results brief turns each gap into that page: the question, the rival, and a URL. Publish it, then run the same Glance. A citation that lands on your URL is the two connected.
@@ -87,7 +94,7 @@ function Home() {
             ["2. Compare intent", "Head-to-head questions count more than cost lookups. ASR typos sit in the same pack, because that is how people speak to a phone."],
             ["3. The brief", "Gaps are the questions where JSSI never appears. The next step is a page an engine can quote."],
           ].map(([title, body]) => (
-            <article key={title} className="rounded-2xl border border-line bg-card p-5">
+            <article key={title} className="glass-sub p-5">
               <h3 className="font-serif text-xl">{title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
             </article>
@@ -101,7 +108,7 @@ function Home() {
           ["Map the peers", `${activePeers} active peers, ${retired} retired Advisory. Who also competes in a second unit is on the card.`, "/companies"],
           ["Read the result", "Matrix, answers, sources and a short brief.", "/results"],
         ].map(([title, body, to]) => (
-          <Link key={title} to={to} className="rounded-2xl border border-line bg-card p-5 hover:border-pine">
+          <Link key={title} to={to} className="glass-sub p-5">
             <h3 className="font-serif text-xl">{title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
           </Link>

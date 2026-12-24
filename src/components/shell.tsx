@@ -76,20 +76,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [query]);
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <div className="flex min-h-screen">
+    <div className="relative min-h-screen bg-paper text-ink">
+      <div className="mesh" aria-hidden>
+        <div className="mesh-orb mesh-a" />
+        <div className="mesh-orb mesh-b" />
+        <div className="mesh-orb mesh-c" />
+        <div className="mesh-orb mesh-d" />
+      </div>
+      <div className="relative z-10 flex min-h-screen">
         {railOpen && (
           <button
-            className="fixed inset-0 z-30 bg-ink/30 md:hidden"
+            className="fixed inset-0 z-30 bg-ink/30 backdrop-blur-sm md:hidden"
             aria-label="Close menu"
             onClick={() => setRail(false)}
           />
         )}
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-rail transition-[width,transform] md:sticky md:top-0 md:h-screen md:translate-x-0",
+            "glass-panel fixed inset-y-3 left-3 z-40 flex flex-col rounded-2xl transition-[width,transform] md:sticky md:top-3 md:h-[calc(100vh-1.5rem)] md:translate-x-0",
             collapsed ? "md:w-16" : "w-64",
-            railOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
+            railOpen ? "translate-x-0" : "-translate-x-[120%] md:translate-x-0",
           )}
         >
           <div className={cn("flex items-center gap-3 px-4 pt-5", collapsed && "md:justify-center md:px-2")}>
@@ -101,14 +107,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div className="mt-1 text-xs text-muted">jetsupport.com · AEO</div>
             </div>
             <button
-              className="ml-auto hidden size-8 place-items-center rounded-lg text-muted hover:bg-chip md:grid"
+              className="glass-orb ml-auto hidden size-8 md:grid"
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setCollapsed(!collapsed)}
             >
               <ChevronLeft className={cn("size-4", collapsed && "rotate-180")} />
             </button>
             <ThemeToggle className={cn("ml-1", collapsed && "md:hidden")} />
-            <button className="ml-auto md:hidden" aria-label="Close" onClick={() => setRail(false)}>
+            <button className="glass-orb ml-auto size-8 md:hidden" aria-label="Close" onClick={() => setRail(false)}>
               <X className="size-5" />
             </button>
           </div>
@@ -128,7 +134,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 onFocus={() => setMenu(true)}
                 onBlur={() => setTimeout(() => setMenu(false), 150)}
                 placeholder="Menu or company"
-                className="w-full rounded-lg border border-line bg-paper py-2 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus:border-pine"
+                className="glass-pill w-full py-2 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus:border-link"
               />
               {menu && hits.length > 0 && (
                 <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-line bg-card shadow-sm">
@@ -166,7 +172,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 onClick={() => setProduct("all", "all")}
-                className={cn("px-2.5 py-1 text-xs font-medium", bu === "all" ? "bg-pine text-pine-ink" : "bg-chip text-ink hover:bg-line")}
+                className={cn("glass-pill px-2.5 py-1 text-xs font-medium", bu === "all" && "glass-pill-on")}
               >
                 All
               </button>
@@ -179,10 +185,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <button
                     key={u.id}
                     onClick={() => setProduct(u.id, u.id)}
-                    className={cn(
-                      "px-2.5 py-1 text-xs font-medium",
-                      bu === u.id ? "bg-pine text-pine-ink" : "bg-chip text-ink hover:bg-line",
-                    )}
+                    className={cn("glass-pill px-2.5 py-1 text-xs font-medium", bu === u.id && "glass-pill-on")}
                   >
                     {u.label}
                   </button>
@@ -201,8 +204,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   to={item.to}
                   title={item.label}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink hover:bg-chip",
-                    active && "bg-pine-soft font-semibold text-pine",
+                    "glass-pill flex items-center gap-3 px-3 py-2 text-sm text-ink",
+                    active && "glass-pill-on font-semibold",
                     collapsed && "md:justify-center md:px-0",
                   )}
                 >
@@ -217,8 +220,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Link
               to="/contact"
               className={cn(
-                "flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-chip",
-                path === "/contact" && "bg-pine-soft font-semibold text-pine",
+                "glass-pill flex items-center gap-3 px-2 py-2 text-sm",
+                path === "/contact" && "glass-pill-on font-semibold",
                 collapsed && "md:justify-center",
               )}
             >
@@ -235,8 +238,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3 border-b border-line bg-paper px-4 py-3 md:hidden">
-            <button aria-label="Open menu" onClick={() => setRail(true)} className="grid size-10 place-items-center rounded-lg border border-line">
+          <div className="glass-panel flex items-center gap-3 px-4 py-3 md:hidden">
+            <button aria-label="Open menu" onClick={() => setRail(true)} className="glass-orb size-10">
               <Menu className="size-5" />
             </button>
             <div className="min-w-0">
@@ -273,7 +276,7 @@ function ThemeToggle({ className }: { className?: string }) {
       aria-label={dark ? "Switch to day mode" : "Switch to night mode"}
       title={dark ? "Day" : "Night"}
       onClick={() => setTheme(dark ? "light" : "dark")}
-      className={cn("grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-card text-navy hover:bg-chip", className)}
+      className={cn("glass-orb size-9 shrink-0 text-navy", className)}
     >
       {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </button>

@@ -74,11 +74,16 @@ export async function downloadPpt(report: Report) {
 export async function downloadShot(node: HTMLElement, report: Report, suffix?: string) {
   const { toPng } = await import("html-to-image");
   const dark = document.documentElement.dataset.theme === "dark" || document.documentElement.classList.contains("dark");
-  const data = await toPng(node, { backgroundColor: dark ? "#111b30" : "#ffffff", pixelRatio: 2 });
-  const link = document.createElement("a");
-  link.href = data;
-  link.download = `${fileName(report)}${suffix ? `-${suffix}` : ""}.png`;
-  link.click();
+  node.classList.add("is-exporting");
+  try {
+    const data = await toPng(node, { backgroundColor: dark ? "#090e1a" : "#eef3f9", pixelRatio: 2 });
+    const link = document.createElement("a");
+    link.href = data;
+    link.download = `${fileName(report)}${suffix ? `-${suffix}` : ""}.png`;
+    link.click();
+  } finally {
+    node.classList.remove("is-exporting");
+  }
 }
 
 function fileName(report: Report) {

@@ -65,6 +65,10 @@ const later: { feature: string; from: string; service: string; why: string }[] =
   },
 ];
 
+function ownedLine(n: number) {
+  return `${n} owned URL${n === 1 ? "" : "s"}.`;
+}
+
 function engineNote(keys: EngineStatus | null) {
   if (!keys) return "Checking which keys are on this server.";
   const missing = [
@@ -159,8 +163,8 @@ function NextPage() {
         AthenaHQ, Ahrefs Brand Radar, Semrush, SE Ranking’s SE Visible, RankinLLM and Wintraction were read for this page. They sell mention-share, prompt volume, and a daily crawl across many engines. This desk keeps the pieces that change a JSSI decision and leaves the rest until the service exists.
       </p>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="border border-line bg-card p-5">
+      <div className="mt-6 grid items-stretch gap-4 lg:grid-cols-2">
+        <section className="glass-panel flex h-full flex-col p-5">
           <h2 className="font-serif text-2xl">Already in the desk</h2>
           <ul className="mt-3 space-y-3 text-sm">
             {now.map(([title, line]) => (
@@ -170,7 +174,7 @@ function NextPage() {
             ))}
           </ul>
         </section>
-        <section className="border border-line bg-card p-5">
+        <section className="glass-panel flex h-full flex-col p-5">
           <h2 className="font-serif text-2xl">We will not copy</h2>
           <ul className="mt-3 space-y-3 text-sm">
             {refused.map(([title, line]) => (
@@ -187,16 +191,16 @@ function NextPage() {
         <p className="mt-1 text-sm text-muted">From the latest run in this business unit. These two numbers are not averaged.</p>
         {!split && <p className="mt-3 text-sm">No finished run in this unit. The split appears after a Glance.</p>}
         {split && (
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <article className="border border-line bg-rail p-4">
+          <div className="mt-4 grid items-stretch gap-3 md:grid-cols-2">
+            <article className="glass-sub h-full p-4">
               <p className="text-xs font-semibold tracking-widest text-faint">DECISION</p>
               <p className="mt-2 font-serif text-3xl">{split.decision.named}/{split.decision.n || 0} named</p>
-              <p className="mt-1 text-sm text-muted">{split.decision.cited} with an owned URL. Compare, trust, transfer, the aircraft, the financing. Chosen once.</p>
+              <p className="mt-1 text-sm text-muted">{ownedLine(split.decision.cited)} Compare, trust, transfer, the aircraft, the financing. Chosen once.</p>
             </article>
-            <article className="border border-line bg-rail p-4">
+            <article className="glass-sub h-full p-4">
               <p className="text-xs font-semibold tracking-widest text-faint">OPERATE</p>
               <p className="mt-2 font-serif text-3xl">{split.operate.named}/{split.operate.n || 0} named</p>
-              <p className="mt-1 text-sm text-muted">{split.operate.cited} with an owned URL. Cost, AOG, process, tracking, the part. Asked often. Not the enrollment.</p>
+              <p className="mt-1 text-sm text-muted">{ownedLine(split.operate.cited)} Cost, AOG, process, tracking, the part. Asked often. Not the enrollment.</p>
             </article>
           </div>
         )}
