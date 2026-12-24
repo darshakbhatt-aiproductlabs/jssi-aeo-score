@@ -1,4 +1,4 @@
-import type { Analysis, AnswerRow } from "@/lib/store";
+import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 import { peers } from "@/data/peers";
 import { brandAt, brandTest, brandToken } from "@/lib/brands";
 import { isOwned } from "@/lib/owned";
@@ -955,7 +955,7 @@ function auditQuestion(id: string, passes: AnswerRow[], other: AnswerRow[], foll
     asr: row.asr,
     persona: row.persona ? personaLabel(row.persona) : "—",
     moment: row.moment ?? "",
-    bu: unitOfPrompt(id, row.text, row.moment, row.intent),
+    bu: unitOfPrompt(id, row.text, row.moment, row.intent, useApp.getState().custom.find((item) => item.id === id)?.bu),
     passes: passes.length,
     named: passes.filter((item) => item.named).length,
     cited: passes.filter((item) => item.cited).length,

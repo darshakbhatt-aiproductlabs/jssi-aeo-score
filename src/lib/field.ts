@@ -2,7 +2,7 @@ import type { Bu } from "@/data/bus";
 import { pack } from "@/data/prompts";
 import type { PromptRow } from "@/data/prompts";
 import { moments, type Moment } from "@/data/market";
-import type { Analysis, AnswerRow } from "@/lib/store";
+import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 
 const OPERATE = new Set(["AOG", "Process", "Cost"]);
 
@@ -58,12 +58,12 @@ export function movement(before: Analysis, after: Analysis): Move[] {
 export type ChainId = "conklin" | "capital" | "hcm-select" | "hcm-trust" | "mts" | "parts";
 
 export const CHAIN: { id: ChainId; subject: string; bu: Bu }[] = [
-  { id: "conklin", subject: "1. Conklin · Aircraft Value & Cost", bu: "conklin" },
-  { id: "capital", subject: "2. Aviation Capital · Financing", bu: "capital" },
-  { id: "hcm-select", subject: "3. HCM · Program Selection", bu: "hcm" },
-  { id: "hcm-trust", subject: "4. HCM · Trust & Transfer", bu: "hcm" },
-  { id: "mts", subject: "5. Traxxall / Aviator · Tracking", bu: "mts" },
-  { id: "parts", subject: "6. PartsHub · Parts & Leasing", bu: "parts" },
+  { id: "conklin", subject: "Conklin (Aircraft Value & Cost)", bu: "conklin" },
+  { id: "capital", subject: "Capital (Financing)", bu: "capital" },
+  { id: "hcm-select", subject: "HCM (Program Select)", bu: "hcm" },
+  { id: "hcm-trust", subject: "HCM (Trust & Transfer)", bu: "hcm" },
+  { id: "mts", subject: "Traxxall / Aviator (Tracking)", bu: "mts" },
+  { id: "parts", subject: "PartsHub (Parts & AOG)", bu: "parts" },
 ];
 
 const PACK_BY_ID = new Map(pack.map((row) => [row.id, row]));
@@ -72,14 +72,24 @@ function isBu(value: string | undefined): value is Bu {
   return value === "hcm" || value === "parts" || value === "mts" || value === "capital" || value === "conklin";
 }
 
-/** Pack id wins. A custom `c-<timestamp>` id is never Capital or Conklin just because it starts with c. */
-export function unitOfPrompt(id: string, text: string, moment?: string, intent?: string, customBu?: string): Bu {
+function storedCustomBu(id: string): string | undefined {
+  try {
+    return useApp.getState().custom.find((row) => row.id === id)?.bu;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Pack id wins. Only /^c\d{1,3}$/ is Capital. A custom `c-<timestamp>` is never Capital from the prefix. */
+export function unitOfPrompt(id: string, text: string, moment?: string, _intent?: string, customBu?: string): Bu {
   const known = PACK_BY_ID.get(id);
   if (known) return known.bu === "advisory" ? "hcm" : known.bu;
+  if (/^c\d{1,3}$/.test(id)) return "capital";
   const inferred = inferUnit(text);
   if (inferred) return inferred;
-  if (isBu(customBu)) return customBu;
-  if (moment === "finance" || intent === "Cost" && /loan|financ/i.test(text)) return "capital";
+  const stored = isBu(customBu) ? customBu : storedCustomBu(id);
+  if (isBu(stored)) return stored;
+  if (moment === "finance") return "capital";
   if (moment === "acquire") return "conklin";
   if (moment === "track") return "mts";
   if (moment === "part") return "parts";
@@ -89,13 +99,15 @@ export function unitOfPrompt(id: string, text: string, moment?: string, intent?:
 
 function inferUnit(text: string): Bu | null {
   const t = text.toLowerCase();
-  if (/\b(interest rate|loan-to-value|\bltv\b|aircraft loan|jet loan|financ\w*|aviation capital|amortization|down payment|bridge loan|non-recourse)\b/.test(t)) return "capital";
-  if (/\b(residual|appraisal|operating cost|conklin|bluebook|vref|fair market value)\b/.test(t)) return "conklin";
-  if (/\b(traxxall|traxall|aviatormx|aviator\s*mx|logbook|maintenance tracking|compliance software|veryon|flightdocs|camp systems)\b/.test(t)) return "mts";
-  if (/\b(partshub|parts hub|8130|engine rental|loaner engine|aog part|exchange component|rotable)\b/.test(t) || (/\bparts?\b/.test(t) && /\b(exchange|aog|rental|leasing)\b/.test(t))) return "parts";
-  if (/\b(maintenance program|engine program|hourly program|hourly cost maintenance|tip-to-tail|tip to tail|tip-to-tale|independent program|company'?s maintenance|oem program)\b/.test(t)) return "hcm";
+  if (/\b(loans?|financ(?:e|es|ed|ing|ial)|lenders?|aviation capital|ltv|loan-to-value|interest rate)\b/.test(t)) return "capital";
+  if (/\b(residuals?|values?|appraisals?|operating costs?|conklin|bluebook|vref)\b/.test(t) || /fair market value/.test(t)) return "conklin";
+  if (/\b(logbooks?|tracks?|tracking|tracked|traxxall|traxall|aviator(?:mx)?|aviatormx|maintenance tracking)\b/.test(t)) return "mts";
+  if (/\b(parts|aog|exchange|rentals?|partshub|parts hub)\b/.test(t)) return "parts";
+  if (/\b(maintenance programs?|engine programs?|hourly programs?|hourly cost maintenance|tip-to-tail|tip to tail|tip-to-tale|independent programs?|company'?s maintenance|oem programs?)\b/.test(t)) return "hcm";
   return null;
 }
+
+const TRUST_TEXT = /tip-to-tail|tip to tail|time and material|company'?s maintenance|should i take|transfer at (sale|resale)|safe if the oem|stops supporting/i;
 
 export function chainIdOf(item: { promptId: string; question: string; intent: string; moment?: string }, customBu?: string): ChainId {
   const bu = unitOfPrompt(item.promptId, item.question, item.moment, item.intent, customBu);
@@ -103,8 +115,7 @@ export function chainIdOf(item: { promptId: string; question: string; intent: st
   if (bu === "capital") return "capital";
   if (bu === "mts") return "mts";
   if (bu === "parts") return "parts";
-  if (item.intent === "Trust" || item.intent === "Transfer" || item.intent === "AOG") return "hcm-trust";
-  if (item.intent !== "Compare" && item.intent !== "Best of" && /transfer at (sale|resale)|safe if the oem|stops supporting/i.test(item.question)) return "hcm-trust";
+  if (item.intent === "Trust" || item.intent === "Transfer" || item.intent === "Cost" || item.intent === "Switch" || item.intent === "AOG" || TRUST_TEXT.test(item.question)) return "hcm-trust";
   return "hcm-select";
 }
 

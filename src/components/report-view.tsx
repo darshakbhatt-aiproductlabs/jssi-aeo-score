@@ -12,7 +12,7 @@ import { cleanUrl, sourceLabel } from "@/lib/score";
 import { stabilityOf } from "@/lib/fan";
 import { isRegulatoryUrl } from "@/lib/judge";
 import { isOwned } from "@/lib/owned";
-import { chartPalette } from "@/lib/chart-theme";
+import { chartPalette, chartTip } from "@/lib/chart-theme";
 import { BuyerModule, CitationsMap, FanExplorer, Handoff, ImpactCard, ProjectionBar, actionBrief, isManualName, mentionLine } from "@/components/report-drill";
 import { useApp, type Analysis, type AnswerRow } from "@/lib/store";
 import type { Verdict } from "@/lib/intelligence";
@@ -80,11 +80,11 @@ export function ReportView({ run, unit, mode, onOpenDetailed }: { run: Analysis;
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="rounded-lg border border-navy px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy brief"}</button>
-          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>Download PDF</button>
-          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>Download PowerPoint (.pptx)</button>
-          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>Full page PNG</button>
-          <button className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-semibold" onClick={downloadAudit}>Audit CSV</button>
+          <button className="glass-pill px-3 py-1.5 text-sm font-semibold text-navy" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy brief"}</button>
+          <button className="glass-pill px-3 py-1.5 text-sm font-semibold" onClick={() => void save("pdf")}>Download PDF</button>
+          <button className="glass-pill px-3 py-1.5 text-sm font-semibold" onClick={() => void save("ppt")}>Download PowerPoint (.pptx)</button>
+          <button className="glass-pill px-3 py-1.5 text-sm font-semibold" onClick={() => void save("png")}>Full page PNG</button>
+          <button className="glass-pill px-3 py-1.5 text-sm font-semibold" onClick={downloadAudit}>Audit CSV</button>
         </div>
       </div>
       {fileNote && <p className="text-sm text-muted">{fileNote}</p>}
@@ -299,7 +299,7 @@ function FixSection({ report, mode, onOpenDetailed }: { report: Report; mode: "e
   return (
     <ReportPanel
       title="What to fix next"
-      subtitle="Prioritized actions ranked by buyer weight and citation upside."
+      subtitle="Prioritized by buyer weight and citation upside."
       topic="actions"
       slug="what-to-fix"
       report={report}
@@ -338,8 +338,8 @@ function MarketSection({ report, mode }: { report: Report; mode: "executive" | "
   const shown = mode === "executive" ? rivals.slice(0, 6) : rivals;
   return (
     <ReportPanel title="Competitors, citations, and the handoff" subtitle="Vendors first. Manual status-quo options are tagged, not treated as a manufacturer." topic="brief" slug="brief" report={report}>
-      <div className="grid gap-3 md:grid-cols-2">
-        <article className="rounded-xl border border-line bg-card p-4">
+      <div className="grid items-stretch gap-3 md:grid-cols-2">
+        <article className="glass-sub flex h-full flex-col p-4">
           <h3 className="font-serif text-xl text-navy">Top competitors mentioned</h3>
           <ul className="mt-3 space-y-2 text-sm">
             {shown.length === 0 && <li className="text-muted">No other name took a seat.</li>}
@@ -449,12 +449,12 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
       </div>
       {mode === "detailed" && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search questions..." className="min-w-48 border border-line bg-card px-3 py-2 text-sm" />
-          <select value={intent} onChange={(e) => setIntent(e.target.value)} className="border border-line bg-card px-3 py-2 text-sm">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search questions..." className="select-trunc min-w-48 border border-line px-3 text-sm" />
+          <select value={intent} onChange={(e) => setIntent(e.target.value)} className="select-trunc border border-line px-3 text-sm">
             <option value="all">All intents</option>
             {intents.map((item) => <option key={item}>{item}</option>)}
           </select>
-          <select value={gap} onChange={(e) => setGap(e.target.value)} className="border border-line bg-card px-3 py-2 text-sm">
+          <select value={gap} onChange={(e) => setGap(e.target.value)} className="select-trunc border border-line px-3 text-sm">
             <option value="all">All gap types</option>
             <option value="retrieval">Retrieval</option>
             <option value="synthesis">Synthesis</option>
@@ -471,7 +471,7 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
           <thead className="text-xs text-faint">
             <tr>
               {["Question", "Status", "Result across models", "Plain-English reason"].map((label) => (
-                <th key={label} className="sticky top-0 z-20 border-b border-line bg-paper px-3 py-3 font-semibold">{label}</th>
+                <th key={label} className="glass-sticky-th sticky top-0 z-20 border-b border-line px-3 py-3 font-semibold">{label}</th>
               ))}
             </tr>
           </thead>
@@ -479,7 +479,7 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
             {shown.map((item) => {
               const diffs = [...new Set(item.models.flatMap((model) => model.rows.flatMap((row) => row.judge?.differentiatorsPresent ?? [])))];
               const violations = [...new Set(item.models.flatMap((model) => model.rows.flatMap((row) => row.judge?.truthCardViolations ?? [])))];
-              const dense = mode !== "detailed" && status !== "all" && open !== item.promptId;
+              const dense = status !== "all" && open !== item.promptId;
               return (
                 <Fragment key={item.promptId}>
                   <tr id={`audit-${item.promptId}`} className="border-t border-line align-top">
@@ -504,15 +504,15 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
                     </td>
                     <td className="px-3 py-3">
                       <FlagBadge status={item.status} />
-                      {!dense && mode === "detailed" && diffs.length > 0 && <p className="mt-2 text-xs text-muted">Differentiators: {diffs.join(", ")}</p>}
-                      {!dense && mode === "detailed" && violations.length > 0 && <p className="mt-1 text-xs text-danger">Truth card: {violations.join(", ")}</p>}
+                      {!dense && diffs.length > 0 && <p className="mt-2 text-xs text-muted">Differentiators: {diffs.join(", ")}</p>}
+                      {!dense && violations.length > 0 && <p className="mt-1 text-xs text-danger">Truth card: {violations.join(", ")}</p>}
                     </td>
                     <td className="px-3 py-3 text-xs">
                       {dense ? (
                         <p className="flex flex-wrap items-center gap-x-2 text-muted">
                           {item.models.map((model, index) => (
                             <span key={model.name} className="inline-flex items-center gap-1">
-                              {index > 0 && <span className="text-faint">|</span>}
+                              {index > 0 && <span className="text-faint">·</span>}
                               {shortModel(model.name)}
                               <PassDots hit={model.cited} total={model.n} tone="#34d399" />
                             </span>
@@ -532,7 +532,7 @@ function AuditTable({ audits, run, mode, onCsv }: { audits: QuestionAudit[]; run
                         ))
                       )}
                     </td>
-                    <td className={`px-3 py-3 text-muted ${dense ? "line-clamp-2" : ""}`}>{item.why}</td>
+                    <td className={`px-3 py-3 text-muted ${dense ? "line-clamp-1" : ""}`}>{item.why}</td>
                   </tr>
                   {open === item.promptId && (
                     <tr className="border-t border-line bg-rail">
@@ -646,12 +646,12 @@ function gapPill(item: QuestionAudit) {
 
 function FlagBadge({ status }: { status: FlagId }) {
   const tone = status === "top" || status === "co"
-    ? "bg-[#e7f4ee] text-success"
+    ? "tone-success"
     : status === "diff" || status === "nolink"
-      ? "bg-[#fbf3e4] text-brass"
+      ? "tone-warn"
       : status === "dropped" || status === "missed" || status === "error"
-        ? "bg-[#fbeceb] text-danger"
-        : "bg-chip text-navy";
+        ? "tone-danger"
+        : "tone-neutral";
   return <span className={`inline-block rounded-full px-2 py-1 text-xs font-semibold ${tone}`}>{FLAG_LABEL[status]}</span>;
 }
 
@@ -797,14 +797,14 @@ function PassDots({ hit, total, tone }: { hit: number; total: number; tone: stri
 function JobBadge({ result }: { result: string }) {
   const word = jobWord(result);
   const tone = result === "win"
-    ? "bg-[#e7f4ee] text-success"
+    ? "tone-success"
     : result === "shared"
-      ? "bg-[#e0f7f4] text-[#0f766e]"
+      ? "tone-sky"
       : result === "partial"
-        ? "bg-[#fbf3e4] text-brass"
+        ? "tone-warn"
         : result === "loss"
-          ? "bg-[#fbeceb] text-danger"
-          : "bg-chip text-muted";
+          ? "tone-danger"
+          : "tone-neutral";
   return <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${tone}`}>{word}</span>;
 }
 
@@ -837,7 +837,7 @@ function HBars({ data, keys }: { data: Record<string, string | number>[]; keys: 
           <CartesianGrid horizontal={false} stroke={ink.grid} />
           <XAxis type="number" allowDecimals={false} stroke={ink.axis} fontSize={11} />
           <YAxis type="category" dataKey="name" width={160} stroke={ink.axis} fontSize={11} />
-          <Tooltip cursor={{ fill: ink.cursor }} contentStyle={{ background: ink.tipBg, border: `1px solid ${ink.tipBorder}`, color: ink.tipText, borderRadius: 8 }} />
+          <Tooltip cursor={{ fill: ink.cursor }} contentStyle={chartTip(theme)} />
           <Legend />
           {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={12} radius={[0, 6, 6, 0]} />)}
         </BarChart>
@@ -945,7 +945,7 @@ function Bars({ data, keys }: { data: Record<string, string | number>[]; keys: {
         <CartesianGrid vertical={false} stroke={ink.grid} />
         <XAxis dataKey="name" stroke={ink.axis} fontSize={11} interval={0} />
         <YAxis allowDecimals={false} width={28} stroke={ink.axis} fontSize={11} />
-        <Tooltip cursor={{ fill: ink.cursor }} contentStyle={{ background: ink.tipBg, border: `1px solid ${ink.tipBorder}`, color: ink.tipText, borderRadius: 8 }} />
+        <Tooltip cursor={{ fill: ink.cursor }} contentStyle={chartTip(theme)} />
         <Legend />
         {keys.map((item) => <Bar key={item.key} dataKey={item.key} fill={item.fill} barSize={14} radius={[6, 6, 0, 0]} />)}
       </BarChart>
@@ -1045,7 +1045,7 @@ function SiteReadiness() {
 }
 
 function Pill({ ok, label }: { ok: boolean; label: string }) {
-  return <span className={`px-2 py-1 font-semibold ${ok ? "bg-[#e7f4ee] text-success" : "bg-[#fbeceb] text-danger"}`}>{label} {ok ? "live" : "missing"}</span>;
+  return <span className={`rounded-full px-2 py-1 font-semibold ${ok ? "tone-success" : "tone-danger"}`}>{label} {ok ? "live" : "missing"}</span>;
 }
 
 function VerifyButton({ url, needle }: { url: string; needle: string }) {

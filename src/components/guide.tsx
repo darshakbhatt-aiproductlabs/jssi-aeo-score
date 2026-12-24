@@ -237,11 +237,12 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     title: "What to fix next",
     body: [
       "Fixes are ordered by buyer weight times how far the question is from a citation. A 4× compare outranks a 1× lookup.",
-      "Why it matters names the buyer, the business unit, and the page AI cited instead.",
-      "Search retrieval gap lists the exact queries the model ran and did not find you on.",
-      "Content and proof gap is the missing differentiator: independent, Tip-to-Tail, perpetual transfer, or the Conklin figure.",
-      "Schema and structure gap is the 40–60 word opening, a comparison table, FAQPage JSON-LD, and a visible date.",
-      "Copy Action Brief downloads that outline as Markdown for the person who will publish the page. PNG saves this panel.",
+      "Why it matters is the buyer and deal risk: who is asking, which unit, and the page AI cited instead.",
+      "Retrieval Gap lists the exact queries the model ran and did not find you on.",
+      "Proof Gap is the missing differentiator: independent MRO network, Tip-to-Tail, perpetual transfer, or the Conklin figure.",
+      "Structure Gap is the 40–60 word opening, an HTML comparison table, FAQPage JSON-LD, and a dated update.",
+      "Recommended content outline expands the H2, a ready opening paragraph, and a verification checklist.",
+      "Copy Action Brief (Markdown) copies that outline for the person who will publish the page. PNG saves this panel.",
     ],
   },
   peersat: {
@@ -310,7 +311,7 @@ const sections: Record<GuideTopic, { title: string; body: string[] }> = {
     body: [
       "The funnel reads top to bottom: Web searches, Retrieval, Synthesis, Citation, Recommendation. Citation is a subset of Synthesis. A step never prints a percent over 100.",
       "Click a bar, Never found, Opened and dropped, Named without a link, or a missed-search chip to see the model, the queries, the pages opened, and the pages cited.",
-      "The business-unit chips under the funnel follow the buyer chain: Conklin, Aviation Capital, HCM selection, HCM trust, Traxxall, PartsHub. A custom question whose id starts with c- is not Capital unless the sentence is about a loan.",
+      "The business-unit chips under the funnel follow the buyer chain, top to bottom: Conklin (Aircraft Value & Cost), Capital (Financing), HCM (Program Select), HCM (Trust & Transfer), Traxxall / Aviator (Tracking), PartsHub (Parts & AOG). A custom id like c-1796714914479 is never Capital. Only pack ids c01–c20 are Capital. Compare and Best of sit on Program Select. Trust, Transfer, Cost, and Switch sit on Trust & Transfer.",
       "Read, not cited. The model opened an owned page and then left it out. The page was found. The writing did not earn the sentence. Put the direct answer in the first paragraph.",
       "Never found. An owned page was not in the pages it read. The searches it actually ran are listed under the question. Those are the wordings a page has to rank for.",
       "Named from memory. JSSI is in the answer, no owned page was opened, and no link was attached. The model is remembering, not citing.",
@@ -421,7 +422,7 @@ export function GuideButton({ topic, label }: { topic: GuideTopic; label: string
         e.stopPropagation();
         setGuide(topic);
       }}
-      className="inline-grid size-5 shrink-0 place-items-center text-link"
+      className="glass-orb size-6 shrink-0 text-link"
     >
       <Info className="size-4" />
     </button>
@@ -476,14 +477,14 @@ export function GuideTray() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setGuide(null)}>
-      <aside className="h-full w-full max-w-md overflow-auto border-l border-line bg-card p-5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-sm" onClick={() => setGuide(null)}>
+      <aside className="glass-panel h-full w-full max-w-md overflow-auto rounded-none border-y-0 border-r-0 p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-muted">GUIDE · {unit.label.toUpperCase()}</p>
             <h2 className="mt-1 font-serif text-2xl">{section.title}</h2>
           </div>
-          <button aria-label="Close guide" onClick={() => setGuide(null)} className="grid size-8 place-items-center border border-line">
+          <button aria-label="Close guide" onClick={() => setGuide(null)} className="glass-orb size-8">
             <X className="size-4" />
           </button>
         </div>
